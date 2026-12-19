@@ -6,7 +6,7 @@
 
 > **当前状态**
 >
-> Phase 1 进行中：项目骨架、构建环境、freeglut 窗口已经打通，可以在 Windows + MinGW + Ninja 下配置、编译并运行。
+> Phase 1 进行中：项目骨架、构建环境、freeglut 窗口以及历史文物博物馆素材已经就绪，可以在 Windows + MinGW + Ninja 下配置、编译并运行。
 >
 > 现在运行程序会打开一个 960×540 的窗口，显示深蓝色背景。按 `Esc` 或关闭窗口退出。控制台会输出：
 >
@@ -14,7 +14,7 @@
 > mini-showroom: freeglut window bootstrap
 > ```
 >
-> CPU 帧缓冲显示、纹理解码、渲染管线、场景和实验尚未实现。
+> 场景素材（9 件带自带基色贴图的历史文物风格 OBJ，其中油灯含玻璃/火焰透明材质；另有 2 张 CC0 场景纹理）已下载、转换、预览校验，见 [assets/README.md](assets/README.md)。CPU 帧缓冲显示、OBJ/MTL 读取、纹理解码、渲染管线、场景配置和实验尚未实现。
 
 ## 项目目标
 
@@ -32,7 +32,7 @@
 | 构建系统 | CMake ≥ 3.25 + Ninja |
 | 编译器 | Windows：MinGW-w64 GCC；Linux：GCC/Clang；macOS：Apple Clang |
 | 窗口与输入 | freeglut 3.8.0（源码随仓库提供）+ OpenGL，仅负责窗口、键鼠和像素显示 |
-| 图片解码 | 计划使用单头文件 `stb_image.h`，只负责 PNG/JPG 等格式解码（尚未接入） |
+| 图片解码 | 计划使用单头文件 `stb_image.h`，只负责 PNG/JPG 等格式解码（尚未接入；JPG/PNG 贴图已就绪） |
 | 版本管理 | Git + GitHub |
 | 编辑器 | Visual Studio Code + CMake Tools + C/C++ |
 
@@ -45,19 +45,27 @@
 
 ## 计划实现的功能
 
-### 场景
+### 场景（历史文物博物馆）
 
-- 3 个 OBJ 展品。
-- 1 块使用课程曲面算法采样生成的自由曲面，采样密度可调。
-- 1 块带纹理的接影面。
-- 1 个可移动挡光物体。
-- 1 盏位置可调、能产生阴影的光源。
-- 至少两张纹理。
-- 部件允许兼任多个角色，但每个必需角色都要明确落实。
+主题：**历史文物博物馆**，封闭式展厅：下方入口前厅 + 上方主展厅，主展厅中央为椭圆自由曲面展台，四周靠墙摆放角座。
+
+| 任务书要求 | 本项目承担者 |
+|---|---|
+| 3 个 OBJ 展品（实际 9 件） | `assets/models/` 下 9 件文物风格 OBJ，每件自带基色贴图：中央大件 1 件 + 椭圆展台四周 4 件 + 四角角座 4 件 |
+| 1 块自生成自由曲面 | 中央椭圆展台：截面椭圆沿高度扫掠，用课程曲面算法采样，环向/高度采样密度可调 |
+| 1 块带纹理的接影面 | 主展厅地板（`floor_marble_tiles.jpg`） |
+| 1 个可移动挡光物体 | 单独自建的薄矩形挡光板（纯色哑光，不用外部素材） |
+| 1 盏位置可调、能产生阴影的光源 | 天花板主灯（初始按聚光灯设计），暗处加环境光或补光 |
+| 至少两张纹理 | T1 `floor_marble_tiles.jpg`（地板）、T2 `wall_stone_slates.jpg`（墙面；含前厅两侧墙，供实验 1） |
+
+- 角座、墙体、地板、天花板、挡光板均由程序生成，不属于 9 件外部 OBJ。
+- 展品材质来自 OBJ 的 `usemtl` 分组与同名 MTL 的 `map_Kd`：8 件为单材质，油灯 `lamp_oil` 为 3 个材质组（灯身 OPAQUE、玻璃 BLEND、火焰 BLEND，后两者带 RGBA 透明贴图）。
+- 主要尺寸（初始值，可微调）：主展厅 16 m × 12 m × 4.8 m；前厅 4.2 m × 6.5 m × 3.2 m；中央展台 X 半轴 3.2 m、Z 半轴 2.2 m、高 0.60 m；四个角座顶面 y = 0.45 m。
+- 素材来源、作者、面数、许可详见 [assets/README.md](assets/README.md)。
 
 ### 渲染
 
-- OBJ 按“面 + 角点属性”组织。
+- OBJ 按“面 + 角点属性”组织；支持 `usemtl` 多材质分组、按 MTL 的 `map_Kd` 采样贴图，以及 BLEND 透明材质。
 - 自写 CPU 管线：模型变换、视点变换、投影变换、视景体裁剪、背面剔除、光栅化、Z-Buffer 深度消隐。
 - Flat / Gouraud / Phong 三种着色方式可切换。
 - 至少两张纹理，支持透视校正插值。
@@ -89,8 +97,9 @@
 PBL/
 ├── .vscode/                  # 团队共享的 VS Code 配置
 ├── assets/
-│   ├── models/               # OBJ 展品、挡光物体等模型
-│   ├── textures/             # 纹理图片
+│   ├── README.md             # 素材来源、授权与校验记录
+│   ├── models/               # 9 件文物风格 OBJ + MTL + 每件的 *_textures/ 自带基色贴图
+│   ├── textures/             # 地板、墙面 2 张 CC0 JPG 纹理
 │   └── scenes/               # 场景与实验配置
 ├── docs/                     # 架构说明、按键说明等
 ├── experiments/
@@ -111,7 +120,8 @@ PBL/
 ├── third_party/
 │   ├── CMakeLists.txt        # 第三方库接入配置
 │   └── freeglut/             # freeglut 3.8.0 源码与许可证
-├── tools/                    # 辅助脚本
+├── tools/
+│   └── gltf_to_obj.py        # glTF → OBJ 转换脚本（素材准备用）
 ├── CMakeLists.txt            # 构建入口
 ├── CMakePresets.json         # debug/release 配置与构建预设
 ├── .editorconfig
@@ -119,7 +129,7 @@ PBL/
 └── .gitignore
 ```
 
-`src/` 下的模块目录和部分资源目录目前是空的，Git 不跟踪空目录；等对应文件加入后会自动进入版本库。
+`src/` 下的模块目录和 `assets/scenes/` 目前是空的（规划中），Git 不跟踪空目录；等对应文件加入后会自动进入版本库。
 
 ## 环境要求
 
@@ -244,7 +254,7 @@ git diff --check
 ## 开发路线
 
 - [x] Phase 0：目录、Git、CMake 和最小构建
-- [ ] Phase 1：freeglut 窗口已完成；CPU 帧缓冲显示、纹理解码待做
+- [ ] Phase 1：freeglut 窗口已完成；博物馆素材（含自带贴图）已备好并预览校验；CPU 帧缓冲显示、OBJ/MTL 读取、纹理解码待做
 - [ ] Phase 2：数学库、Mesh、OBJ 读取
 - [ ] Phase 3：变换、投影、裁剪、背面剔除、光栅化、Z-Buffer
 - [ ] Phase 4：纹理、光照、Flat/Gouraud/Phong 着色
