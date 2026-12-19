@@ -1,0 +1,24 @@
+# 构建产物
+/build/
+/cmake-build-*/
+/out/
+CMakeUserPresets.json
+
+# IDE / 本机状态
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.code-workspace
+
+# 操作系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 编译器 / 调试产物
+*.o
+*.a
+*.exe
+*.pdb
+*.ilk
+*.dSYM/
