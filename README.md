@@ -6,13 +6,15 @@
 
 > **当前状态**
 >
-> Phase 0：项目骨架与构建环境已完成，可以在 Windows + MinGW + Ninja 下配置、编译并运行。
+> Phase 1 进行中：项目骨架、构建环境、freeglut 窗口已经打通，可以在 Windows + MinGW + Ninja 下配置、编译并运行。
 >
-> 窗口、渲染管线、场景和实验尚未实现。现在运行程序只会输出：
+> 现在运行程序会打开一个 960×540 的窗口，显示深蓝色背景。按 `Esc` 或关闭窗口退出。控制台会输出：
 >
 > ```text
-> mini-showroom bootstrap OK
+> mini-showroom: freeglut window bootstrap
 > ```
+>
+> CPU 帧缓冲显示、纹理解码、渲染管线、场景和实验尚未实现。
 
 ## 项目目标
 
@@ -29,16 +31,16 @@
 | 语言标准 | C++20 |
 | 构建系统 | CMake ≥ 3.25 + Ninja |
 | 编译器 | Windows：MinGW-w64 GCC；Linux：GCC/Clang；macOS：Apple Clang |
-| 窗口与输入 | 计划使用 GLFW + OpenGL，仅负责窗口、键鼠和像素显示 |
-| 图片解码 | 计划使用单头文件 `stb_image.h`，只负责 PNG/JPG 等格式解码 |
+| 窗口与输入 | freeglut 3.8.0（源码随仓库提供）+ OpenGL，仅负责窗口、键鼠和像素显示 |
+| 图片解码 | 计划使用单头文件 `stb_image.h`，只负责 PNG/JPG 等格式解码（尚未接入） |
 | 版本管理 | Git + GitHub |
 | 编辑器 | Visual Studio Code + CMake Tools + C/C++ |
 
 **合规边界**
 
-- 三维变换、裁剪、背面剔除、光栅化、深度测试、光照、纹理、阴影和光追求交必须由本项目自己实现。
-- OpenGL 只能用于创建窗口、接收输入和显示 CPU 生成的帧缓冲，不能代替三维渲染。
-- GLFW 是 GLUT 的跨平台窗口层替代方案，是否允许使用需向任课教师确认。若要求严格使用 GLUT，可替换为 freeglut，核心代码不受影响。
+- 三维变换、裁剪、背面剔除、光栅化、深度测试、光照、纹理、阴影和光追射线求交必须由本项目自己实现。
+- OpenGL 和 freeglut 只能用于创建窗口、接收输入和显示 CPU 生成的帧缓冲，不能代替三维渲染。
+- freeglut 是 GLUT 的开源实现，函数接口与 GLUT 一致；本项目按任务书要求使用 OpenGL + GLUT 路线。
 - 不引入 GLM、Eigen、现成光栅器或光追库来代替课程要求自行实现的部分。
 
 ## 计划实现的功能
@@ -96,17 +98,19 @@ PBL/
 │   ├── exp2_shadow/          # 实验 2：阴影可见性
 │   └── exp3_indirect/        # 实验 3：一次间接光
 ├── src/
-│   ├── main.cpp              # 程序入口
-│   ├── app/                  # 窗口、输入、帧缓冲显示
-│   ├── core/                 # 数学、颜色、图像、帧缓冲、日志
-│   ├── geometry/             # Mesh、OBJ、曲线、自由曲面
-│   ├── scene/                # 相机、灯光、材质、场景状态
-│   ├── raster/               # 变换、裁剪、光栅化、深度、纹理、光照、阴影
-│   ├── raytrace/             # 射线求交、直接光照、一次间接光
-│   ├── nav/                  # 漫游控制、参观路线、二维导航图
-│   └── experiment/           # 对照实验的控制与记录钩子
+│   ├── main.cpp              # 程序入口与窗口回调
+│   ├── app/                  # 窗口、输入、帧缓冲显示（规划）
+│   ├── core/                 # 数学、颜色、图像、帧缓冲、日志（规划）
+│   ├── geometry/             # Mesh、OBJ、曲线、自由曲面（规划）
+│   ├── scene/                # 相机、灯光、材质、场景状态（规划）
+│   ├── raster/               # 变换、裁剪、光栅化、深度、纹理、光照、阴影（规划）
+│   ├── raytrace/             # 射线求交、直接光照、一次间接光（规划）
+│   ├── nav/                  # 漫游控制、参观路线、二维导航图（规划）
+│   └── experiment/           # 对照实验的控制与记录钩子（规划）
 ├── tests/                    # 单元测试与测试数据
-├── third_party/              # 第三方源码及其许可证
+├── third_party/
+│   ├── CMakeLists.txt        # 第三方库接入配置
+│   └── freeglut/             # freeglut 3.8.0 源码与许可证
 ├── tools/                    # 辅助脚本
 ├── CMakeLists.txt            # 构建入口
 ├── CMakePresets.json         # debug/release 配置与构建预设
@@ -115,7 +119,7 @@ PBL/
 └── .gitignore
 ```
 
-部分目录目前是空的。Git 不跟踪空目录，等对应文件加入后会自动进入版本库。
+`src/` 下的模块目录和部分资源目录目前是空的，Git 不跟踪空目录；等对应文件加入后会自动进入版本库。
 
 ## 环境要求
 
@@ -124,23 +128,25 @@ PBL/
 已验证的本机环境：
 
 - Windows 11 AMD64
-- MinGW-w64 GCC 16.2.0（`g++`、`gdb`）
+- MinGW-w64 GCC 16.2.0（`gcc`、`g++`、`gdb`）
 - CMake 4.4.3
 - Ninja 1.13.2
 - Git 2.56.1
 - VS Code，已安装 C/C++ 和 CMake Tools 扩展
 
-后续接入 GLFW 后，首次配置需要联网下载固定版本的依赖。
+freeglut 源码已随仓库提供，从源码用当前工具链编译成静态库，不需要联网下载依赖，也不需要系统里预装 GLUT。
+
+> 注意：课程资料目录里自带的旧版 32 位 GLUT（`GLUT.DLL`、`glut.lib`）是 MSVC 32 位文件，与 64 位 MinGW 不匹配，本项目没有使用它们。
 
 ### Linux
 
-需要 C++ 编译器、CMake、Ninja、Git，以及 GLFW 所需的 X11/Wayland 开发包。Debian/Ubuntu 可先安装：
+需要 C 和 C++ 编译器、CMake、Ninja、Git，以及 OpenGL 和 X11 开发包。Debian/Ubuntu 可先安装：
 
 ```bash
-sudo apt install build-essential cmake ninja-build git libgl1-mesa-dev xorg-dev
+sudo apt install build-essential cmake ninja-build git libgl1-mesa-dev libglu1-mesa-dev xorg-dev
 ```
 
-实际缺少哪些包，以 CMake 配置阶段的报错为准。
+freeglut 会由项目从源码自动编译。实际缺少哪些包，以 CMake 配置阶段的报错为准。
 
 ### macOS
 
@@ -174,17 +180,15 @@ cmake --preset release
 cmake --build --preset release
 ```
 
-当前程序输出：
+运行后打开一个 960×540 的窗口，显示深蓝色背景；按 `Esc` 或点窗口关闭按钮退出。
 
-```text
-mini-showroom bootstrap OK
-```
+如果重新配置时报缓存错误，删除 `build/debug`（被 `.gitignore` 忽略的构建目录）后重新执行 `cmake --preset debug`。
 
 ## 在 VS Code 中构建
 
 1. 用 VS Code 打开本目录 `PBL`，不要打开父目录。
 2. 选择 Debug 配置预设：
-   - 打开命令面板（`Ctrl+Shift+P`），执行 `CMake: Select Configure Preset`，选择 `debug`。
+   - 打开命令面板（`Ctrl+Shift+P`），执行 `CMake: Select Configure Preset`，选择 `debug`（界面显示为 `Ninja Debug`）。
    - 也可以在 CMake 侧边栏点击“配置”，选择 `debug`。
 3. 执行 `CMake: Configure`。
 4. 点击 CMake 侧边栏的“生成”，或执行 `CMake: Build`。
@@ -198,6 +202,15 @@ mini-showroom bootstrap OK
 2. 确认 VS Code 打开的是 `D:\PBL`，不是父目录。
 3. 确认 CMake Tools 扩展已启用，且版本支持 CMakePresets v6。
 4. 查看“输出”面板中的 CMake/Build 日志。
+
+## 操作说明
+
+| 按键 / 操作 | 功能 |
+|---|---|
+| `Esc` | 退出程序 |
+| 关闭窗口按钮 | 退出程序 |
+
+后续的漫游、切换着色、移动灯光和实验操作按键会在这里补充。
 
 ## Git 协作约定
 
@@ -231,7 +244,7 @@ git diff --check
 ## 开发路线
 
 - [x] Phase 0：目录、Git、CMake 和最小构建
-- [ ] Phase 1：GLFW 窗口、CPU 帧缓冲显示、`stb_image` 解码
+- [ ] Phase 1：freeglut 窗口已完成；CPU 帧缓冲显示、纹理解码待做
 - [ ] Phase 2：数学库、Mesh、OBJ 读取
 - [ ] Phase 3：变换、投影、裁剪、背面剔除、光栅化、Z-Buffer
 - [ ] Phase 4：纹理、光照、Flat/Gouraud/Phong 着色
@@ -245,7 +258,7 @@ git diff --check
 
 | 模块 | 负责人 | 主要文件 |
 |---|---|---|
-| 构建与窗口层 | 待填写 | `src/app/` |
+| 构建与窗口层 | 待填写 | `src/main.cpp`、`CMakeLists.txt` |
 | 数学与核心类型 | 待填写 | `src/core/` |
 | 几何、OBJ 与曲面 | 待填写 | `src/geometry/` |
 | 场景与相机 | 待填写 | `src/scene/` |
@@ -259,6 +272,15 @@ git diff --check
 
 ## 第三方组件
 
-接入第三方组件时，将源码和许可证放在 `third_party/`，并在本节记录版本和用途。
+第三方组件源码和许可证都放在 `third_party/`，由 CMake 从源码编译，不依赖系统全局安装。
 
-目前尚未接入第三方组件。
+| 组件 | 版本 | 用途 | 位置 |
+|---|---|---|---|
+| freeglut | 3.8.0（官方源码包，MIT 风格许可证） | 窗口、键鼠输入、OpenGL 上下文 | `third_party/freeglut/` |
+| stb_image | 尚未接入 | 计划用于 PNG/JPG 图片解码 | — |
+
+说明：
+
+- freeglut 只构建静态库 `freeglut_static`，不生成 DLL；许可证见 `third_party/freeglut/COPYING`。
+- 主工程的 [CMakeLists.txt](CMakeLists.txt) 通过 `add_subdirectory(third_party)` 接入 freeglut，并链接 `OpenGL::GL`。
+- 目前窗口层代码直接写在 `src/main.cpp`；后续拆分到 `src/app/` 后，GLUT/OpenGL 头文件只应出现在窗口层，渲染核心保持纯 CPU C++。
