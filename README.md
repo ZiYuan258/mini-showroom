@@ -6,15 +6,17 @@
 
 > **当前状态**
 >
-> Phase 1 进行中：项目骨架、构建环境、freeglut 窗口以及历史文物博物馆素材已经就绪，可以在 Windows + MinGW + Ninja 下配置、编译并运行。
+> Phase 0/1 已完成；M1 数学核心已完成，13 项单元测试全部通过。freeglut 窗口和 9 件文物素材已经就绪，CPU 帧缓冲与三维渲染尚未接入。
 >
-> 现在运行程序会打开一个 960×540 的窗口，显示深蓝色背景。按 `Esc` 或关闭窗口退出。控制台会输出：
+> 现在运行程序仍会打开一个 960×540 的深蓝色窗口，按 `Esc` 或关闭窗口退出。控制台输出：
 >
 > ```text
 > mini-showroom: freeglut window bootstrap
 > ```
 >
-> 场景素材（9 件带自带基色贴图的历史文物风格 OBJ，其中油灯含玻璃/火焰透明材质；另有 2 张 CC0 场景纹理）已下载、转换、预览校验，见 [assets/README.md](assets/README.md)。CPU 帧缓冲显示、OBJ/MTL 读取、纹理解码、渲染管线、场景配置和实验尚未实现。
+> `src/core/` 已有 `Vec2/Vec3/Vec4/Mat4`、点/方向/通用齐次变换、列主序矩阵、平移/缩放/旋转、透视投影和 `lookAt`。测试命令见“构建与运行 → 单元测试”；下一步是 M2 图像加载。
+>
+> 场景素材（9 件带自带基色贴图的历史文物风格 OBJ，其中油灯含玻璃/火焰透明材质；另有 2 张 CC0 场景纹理）已下载、转换、预览校验，见 [assets/README.md](assets/README.md)。OBJ/MTL 读取、纹理解码、渲染管线、场景配置和实验尚未实现。
 
 ## 项目目标
 
@@ -48,6 +50,10 @@
 ### 场景（历史文物博物馆）
 
 主题：**历史文物博物馆**，封闭式展厅：下方入口前厅 + 上方主展厅，主展厅中央为椭圆自由曲面展台，四周靠墙摆放角座。
+
+<img src="docs/images/showroom-topview-plan.png" alt="展厅俯视规划图" width="620">
+
+*俯视规划图：下方窄条是入口前厅与“起点 S0”，上方是主展厅，中央椭圆是程序自生成的自由曲面展台；C0 是中央大件，A_E/A_W/A_N/A_S 是展台四周四件，B_NE/B_NW/B_SE/B_SW 是四角角座上的四件。主灯在天花板上方、挡光板为独立薄板，图中未展开。图为规划示意，非渲染图，尺寸以本节的数值为准。*
 
 | 任务书要求 | 本项目承担者 |
 |---|---|
@@ -101,7 +107,10 @@ PBL/
 │   ├── models/               # 9 件文物风格 OBJ + MTL + 每件的 *_textures/ 自带基色贴图
 │   ├── textures/             # 地板、墙面 2 张 CC0 JPG 纹理
 │   └── scenes/               # 场景与实验配置
-├── docs/                     # 架构说明、按键说明等
+├── docs/                     # 开发日志与交付文档
+│   ├── DEVLOG.md             # 开发过程、决策与踩坑记录
+│   └── images/
+│       └── showroom-topview-plan.png    # 场景俯视规划图（程序绘制）
 ├── experiments/
 │   ├── exp1_clip/            # 实验 1：近裁剪与纹理
 │   ├── exp2_shadow/          # 实验 2：阴影可见性
@@ -129,7 +138,7 @@ PBL/
 └── .gitignore
 ```
 
-`src/` 下的模块目录和 `assets/scenes/` 目前是空的（规划中），Git 不跟踪空目录；等对应文件加入后会自动进入版本库。
+`src/` 下除 `core/` 外的模块目录和 `assets/scenes/` 目前是空的（规划中），Git 不跟踪空目录；等对应文件加入后会自动进入版本库。
 
 ## 环境要求
 
@@ -191,6 +200,18 @@ cmake --build --preset release
 ```
 
 运行后打开一个 960×540 的窗口，显示深蓝色背景；按 `Esc` 或点窗口关闭按钮退出。
+
+### 单元测试
+
+```powershell
+# Windows
+.\build\debug\unit_tests.exe
+
+# Linux / macOS
+./build/debug/unit_tests
+```
+
+当前 13 项检查覆盖 `Vec3` 的点积/叉积/长度/归一化、平移对点与方向的不同作用、绕 Y 轴旋转、透视投影的 `w = -z` 与深度映射、`lookAt` 的相机前方，以及矩阵乘法顺序。测试不依赖窗口和素材文件。
 
 如果重新配置时报缓存错误，删除 `build/debug`（被 `.gitignore` 忽略的构建目录）后重新执行 `cmake --preset debug`。
 
@@ -255,7 +276,7 @@ git diff --check
 
 - [x] Phase 0：目录、Git、CMake 和最小构建
 - [ ] Phase 1：freeglut 窗口已完成；博物馆素材（含自带贴图）已备好并预览校验；CPU 帧缓冲显示、OBJ/MTL 读取、纹理解码待做
-- [ ] Phase 2：数学库、Mesh、OBJ 读取
+- [ ] Phase 2：M1 数学库已完成（13 项测试）；M2 图像、M3 帧缓冲、M4 显示、M5 OBJ 读取待做
 - [ ] Phase 3：变换、投影、裁剪、背面剔除、光栅化、Z-Buffer
 - [ ] Phase 4：纹理、光照、Flat/Gouraud/Phong 着色
 - [ ] Phase 5：阴影深度图、可移动灯光和挡光物体
