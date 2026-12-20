@@ -108,7 +108,8 @@ PBL/
 │   ├── textures/             # 地板、墙面 2 张 CC0 JPG 纹理
 │   └── scenes/               # 场景与实验配置
 ├── docs/                     # 开发日志与交付文档
-│   ├── DEVLOG.md             # 开发过程、决策与踩坑记录
+│   ├── DEVLOG.md             # 开发日志索引（每条记录在 devlog/ 下）
+│   ├── devlog/               # 逐条开发记录：YYYY-MM-DD-NN.md
 │   └── images/
 │       └── showroom-topview-plan.png    # 场景俯视规划图（程序绘制）
 ├── experiments/
