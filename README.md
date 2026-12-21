@@ -110,6 +110,7 @@ PBL/
 ├── docs/                     # 开发日志与交付文档
 │   ├── DEVLOG.md             # 开发日志索引（每条记录在 devlog/ 下）
 │   ├── devlog/               # 逐条开发记录：YYYY-MM-DD-NN.md
+│   ├── guides/               # 模块接口使用说明（如 M2-image-texture-api.md）
 │   └── images/
 │       └── showroom-topview-plan.png    # 场景俯视规划图（程序绘制）
 ├── experiments/
