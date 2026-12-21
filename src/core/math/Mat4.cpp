@@ -1,4 +1,4 @@
-#include <core/Mat4.h>
+#include <core/math/Mat4.h>
 
 Mat4 Mat4::identity()
 {

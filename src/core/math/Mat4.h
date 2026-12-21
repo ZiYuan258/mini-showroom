@@ -1,6 +1,6 @@
 #pragma once
 
-#include <core/Vec.h>
+#include <core/math/Vec.h>
 
 // 矩阵按列主序（column-major）存储，m[col * 4 + row]
 struct Mat4
