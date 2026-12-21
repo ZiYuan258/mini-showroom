@@ -6,7 +6,7 @@
 
 > **当前状态**
 >
-> Phase 0/1 已完成；M1 数学与 M2 图像/纹理工具已完成。`unit_tests` 13 项、`image_tests` 19 项全部通过。freeglut 窗口和 9 件文物素材已经就绪，CPU 帧缓冲与三维渲染尚未接入。
+> Phase 0/1 已完成；M1 数学、M2 图像/纹理工具、M3 帧缓冲已完成。`unit_tests` 13 项、`image_tests` 19 项、`framebuffer_tests` 32 项全部通过。freeglut 窗口和 9 件文物素材已经就绪，帧缓冲显示与三维渲染尚未接入。
 >
 > 现在运行程序仍会打开一个 960×540 的深蓝色窗口，按 `Esc` 或关闭窗口退出。控制台输出：
 >
@@ -14,9 +14,9 @@
 > mini-showroom: freeglut window bootstrap
 > ```
 >
-> `src/core/math/` 提供 `Vec2/Vec3/Vec4/Mat4`、点/方向/通用齐次变换、列主序矩阵、平移/缩放/旋转、透视投影和 `lookAt`；`src/core/image/` 提供 JPG/PNG 解码与最近邻纹理采样。测试命令见“构建与运行 → 测试”；下一步是 M3 帧缓冲。
+> `src/core/math/` 提供 `Vec2/Vec3/Vec4/Mat4`、点/方向/通用齐次变换、列主序矩阵、平移/缩放/旋转、透视投影和 `lookAt`；`src/core/image/` 提供 JPG/PNG 解码与最近邻纹理采样；`src/core/framebuffer/` 提供颜色缓冲 + 深度缓冲（Z-Buffer 深度测试，`z_ndc` 越小越近，初值 2.0）。测试命令见“构建与运行 → 测试”；下一步是 M4 窗口显示。
 >
-> 场景素材（9 件带自带基色贴图的历史文物风格 OBJ，其中油灯含玻璃/火焰透明材质；另有 2 张 CC0 场景纹理）已下载、转换、预览校验，见 [assets/README.md](assets/README.md)。纹理解码已接入；OBJ/MTL 读取、渲染管线、场景配置和实验尚未实现。
+> 场景素材（9 件带自带基色贴图的历史文物风格 OBJ，其中油灯含玻璃/火焰透明材质；另有 2 张 CC0 场景纹理）已下载、转换、预览校验，见 [assets/README.md](assets/README.md)。纹理解码与帧缓冲已接入；OBJ/MTL 读取、三角形光栅化、渲染管线、场景配置和实验尚未实现。
 
 ## 项目目标
 
@@ -122,7 +122,8 @@ PBL/
 │   ├── app/                  # 窗口、输入、帧缓冲显示（规划）
 │   ├── core/
 │   │   ├── math/             # Vec2/Vec3/Vec4/Mat4 与矩阵变换（已完成）
-│   │   └── image/            # Image 解码、Texture 最近邻采样（已完成）
+│   │   ├── image/            # Image 解码、Texture 最近邻采样（已完成）
+│   │   └── framebuffer/      # 颜色缓冲 + 深度缓冲 / Z-Buffer 深度测试（已完成）
 │   ├── geometry/             # Mesh、OBJ、曲线、自由曲面（规划）
 │   ├── scene/                # 相机、灯光、材质、场景状态（规划）
 │   ├── raster/               # 变换、裁剪、光栅化、深度、纹理、光照、阴影（规划）
@@ -143,7 +144,7 @@ PBL/
 └── .gitignore
 ```
 
-`src/` 下除 `core/math`、`core/image` 外的模块目录和 `assets/scenes/` 目前是空的（规划中），Git 不跟踪空目录；等对应文件加入后会自动进入版本库。
+`src/` 下除 `core/math`、`core/image`、`core/framebuffer` 外的模块目录和 `assets/scenes/` 目前是空的（规划中），Git 不跟踪空目录；等对应文件加入后会自动进入版本库。
 
 ## 环境要求
 
@@ -215,14 +216,20 @@ cmake --build --preset release
 # 图像与纹理（19 项）
 .\build\debug\image_tests.exe
 
+# 帧缓冲 / Z-Buffer（32 项）
+.\build\debug\framebuffer_tests.exe
+
 # Linux / macOS
 ./build/debug/unit_tests
 ./build/debug/image_tests
+./build/debug/framebuffer_tests
 ```
 
 `unit_tests` 覆盖 `Vec3` 的点积/叉积/长度/归一化、平移对点与方向的不同作用、绕 Y 轴旋转、透视投影的 `w = -z` 与深度映射、`lookAt` 的相机前方，以及矩阵乘法顺序；不依赖窗口和素材文件。
 
 `image_tests` 读取 `assets/` 下的真实 JPG/PNG，检查尺寸、通道数、关键像素值、失败路径，以及纹理采样方向与 repeat 环绕。素材路径由 CMake 在编译期注入，所以从任意工作目录运行都能找到文件。
+
+`framebuffer_tests` 覆盖颜色/深度缓冲分配、`clear` 与 `clearDepth`、`y * width + x` 下标与 `row(y)`、越界读写、Z-Buffer 深度测试（更近才通过）、片元到达顺序无关、相等深度保留先到的、`resize` 重置、NaN 深度拒绝；不依赖窗口和素材文件，只使用合成的常量颜色。
 
 如果重新配置时报缓存错误，删除 `build/debug`（被 `.gitignore` 忽略的构建目录）后重新执行 `cmake --preset debug`。
 
@@ -287,7 +294,7 @@ git diff --check
 
 - [x] Phase 0：目录、Git、CMake 和最小构建
 - [x] Phase 1：freeglut 窗口与博物馆素材（含自带贴图）已完成并预览校验
-- [ ] Phase 2：M1 数学（13 项测试）、M2 图像/纹理（19 项测试）已完成；M3 帧缓冲、M4 显示、M5 OBJ 读取待做
+- [ ] Phase 2：M1 数学（13 项测试）、M2 图像/纹理（19 项测试）、M3 帧缓冲 / Z-Buffer（32 项测试）已完成；M4 窗口显示、M5 OBJ 读取待做
 - [ ] Phase 3：变换、投影、裁剪、背面剔除、光栅化、Z-Buffer
 - [ ] Phase 4：纹理、光照、Flat/Gouraud/Phong 着色
 - [ ] Phase 5：阴影深度图、可移动灯光和挡光物体
@@ -303,6 +310,7 @@ git diff --check
 | 构建与窗口层 | 待填写 | `src/main.cpp`、`CMakeLists.txt` |
 | 数学与核心类型 | 待填写 | `src/core/math/` |
 | 图像与纹理加载 | 待填写 | `src/core/image/` |
+| 帧缓冲与深度测试 | 待填写 | `src/core/framebuffer/` |
 | 几何、OBJ 与曲面 | 待填写 | `src/geometry/` |
 | 场景与相机 | 待填写 | `src/scene/` |
 | 变换、裁剪与光栅化 | 待填写 | `src/raster/` |

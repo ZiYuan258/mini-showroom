@@ -13,6 +13,7 @@ add_library(showroom_core STATIC
     src/core/math/Mat4.cpp
     src/core/image/Image.cpp
     src/core/image/Texture.cpp
+    src/core/framebuffer/Framebuffer.cpp
 )
 target_include_directories(showroom_core PUBLIC src)
 target_link_libraries(showroom_core PUBLIC stb_image)
@@ -27,14 +28,19 @@ add_executable(image_tests tests/main.cpp tests/image_tests.cpp)
 target_link_libraries(image_tests PRIVATE showroom_core)
 target_compile_definitions(image_tests PRIVATE SHOWROOM_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets")
 
+add_executable(framebuffer_tests tests/framebuffer_main.cpp tests/framebuffer_tests.cpp)
+target_link_libraries(framebuffer_tests PRIVATE showroom_core)
+
 if(MSVC)
     target_compile_options(showroom_core PRIVATE /W4 /utf-8)
     target_compile_options(showroom PRIVATE /W4 /utf-8)
     target_compile_options(unit_tests PRIVATE /W4 /utf-8)
     target_compile_options(image_tests PRIVATE /W4 /utf-8)
+    target_compile_options(framebuffer_tests PRIVATE /W4 /utf-8)
 else()
     target_compile_options(showroom_core PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(showroom PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(unit_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(image_tests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(framebuffer_tests PRIVATE -Wall -Wextra -Wpedantic)
 endif()
