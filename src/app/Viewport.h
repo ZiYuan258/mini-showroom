@@ -1,0 +1,41 @@
+#pragma once
+
+#include "core/framebuffer/Framebuffer.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+// 窗口显示层：CPU 帧缓冲 -> freeglut/OpenGL 窗口。
+// 这一层只负责开窗、收键鼠事件和把颜色像素送到屏幕；
+// 所有三维计算（变换、投影、光栅化、深度、光照……）都在 showroom_core 里。
+class Viewport
+{
+public:
+    Viewport(int width, int height, const std::string &title);
+
+    // 把 CPU 帧缓冲显示到窗口；与帧缓冲尺寸不同时按最近邻拉伸铺满窗口。
+    // 只搬运颜色像素并做上下翻转，不读取深度缓冲、不做任何渲染计算。
+    void present(const Framebuffer &framebuffer);
+
+    // 保存帧缓冲指针、注册 display 回调并进入 freeglut 主循环，直到按 Esc 或关闭窗口返回。
+    void run(const Framebuffer &framebuffer);
+
+    int width() const noexcept { return m_width; }
+    int height() const noexcept { return m_height; }
+
+private:
+    void ensureDisplayBuffer(int width, int height);
+
+    int m_width = 0;
+    int m_height = 0;
+    bool m_shouldClose = false;
+    const Framebuffer *m_frame = nullptr;
+    int m_rgbaWidth = 0;
+    int m_rgbaHeight = 0;
+    // glDrawPixels 约定第 0 行是图像底部，而 Framebuffer 第 0 行是屏幕顶部，
+    // 所以这里保存上下翻转后的 RGBA 字节，直接交给 OpenGL。
+    std::vector<std::uint8_t> m_rgbaBottomUp;
+
+    friend void onDisplay();
+};

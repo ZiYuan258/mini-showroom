@@ -18,9 +18,6 @@ add_library(showroom_core STATIC
 target_include_directories(showroom_core PUBLIC src)
 target_link_libraries(showroom_core PUBLIC stb_image)
 
-add_executable(showroom src/main.cpp)
-target_link_libraries(showroom PRIVATE showroom_core freeglut_static OpenGL::GL)
-
 add_executable(unit_tests tests/unit_tests.cpp)
 target_link_libraries(unit_tests PRIVATE showroom_core)
 
@@ -30,6 +27,10 @@ target_compile_definitions(image_tests PRIVATE SHOWROOM_ASSET_DIR="${CMAKE_SOURC
 
 add_executable(framebuffer_tests tests/framebuffer_main.cpp tests/framebuffer_tests.cpp)
 target_link_libraries(framebuffer_tests PRIVATE showroom_core)
+
+add_executable(showroom src/main.cpp src/app/Viewport.cpp)
+target_include_directories(showroom PRIVATE src)
+target_link_libraries(showroom PRIVATE showroom_core freeglut_static OpenGL::GL)
 
 if(MSVC)
     target_compile_options(showroom_core PRIVATE /W4 /utf-8)
