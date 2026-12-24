@@ -165,8 +165,8 @@ if (clip.w != 0.0f)
 | 模块 | 用法 |
 |---|---|
 | 场景/相机（M6/M19） | `lookAt` 构造相机，`perspective` 构造投影 |
-| 变换链（M7） | `model * view * proj` 组合，`transformPoint` 得裁剪坐标 |
-| 裁剪（M8） | `transform` 处理齐次坐标，透视除法得到 NDC |
+| 变换链（M7） | 用 `projection * view * model` 组合；用 `transform`（或等价的 `transformPoint`）保留齐次 `clip` 和 `w`，仅当 `w > 0` 时做透视除法并映射到视口 |
+| 裁剪（M8） | 接在齐次 `clip` 上处理视景体/跨相机平面的边；裁剪产生的新顶点再做透视除法得到 NDC |
 | 光栅化（M10） | 屏幕坐标、插值属性；法向用 `transformDirection`（仅仿射） |
 | 光照（M13） | 法向、视线方向、反射方向都用 `Vec3` 运算 |
 
