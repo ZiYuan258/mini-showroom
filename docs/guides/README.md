@@ -13,14 +13,15 @@
 | M3 帧缓冲 | 课程内容 | [M3-framebuffer-api.md](M3-framebuffer-api.md) | 颜色缓冲 + 深度缓冲、`clear`、Z-Buffer `depthTestAndWrite` |
 | M4 窗口显示 | 工具层 | [M4-window-viewport-api.md](M4-window-viewport-api.md) | `Viewport` 开窗、Esc、`present(Framebuffer)`、y 翻转 |
 | M5 OBJ/MTL | 课程内容 | [M5-mesh-api.md](M5-mesh-api.md) | `Mesh::load`、`Face`/`Vertex`/`Material`、多材质与贴图路径 |
+| M6 场景数据 | 课程 + 工程 | [M6-scene-api.md](M6-scene-api.md) | `Camera`、`Light`、`MeshInstance`、`Scene`（已实现，39 项测试） |
 
-> 后续 M6 场景、M7 变换链、M8 裁剪、M10 光栅化、M13 光照、M15 阴影等，做到时各补一份。
+> M6 已实现并核对签名；后续 M7 变换链、M8 裁剪、M10 光栅化、M13 光照、M15 阴影等，做到时各补一份。
 
 ## 怎么用这些文档
 
 1. 写代码前先看对应模块的“接口”和“约定”两节；
 2. 接口签名与字段以源码为准，文档与源码不一致时以源码为准并顺手修文档；
-3. “课程内容”类模块（M1/M3/M5）的约定要能口头解释；“工具层”类模块（M2/M4）会用接口即可，不必背内部实现；
+3. “课程内容”类模块（M1/M3/M5/M6 的相机与光照部分）的约定要能口头解释；“工具层”类模块（M2/M4）会用接口即可，不必背内部实现；
 4. 每份文档末尾都有自测问题，验收前过一遍。
 
 ## 命名与维护约定

@@ -15,6 +15,7 @@ add_library(showroom_core STATIC
     src/core/image/Texture.cpp
     src/core/framebuffer/Framebuffer.cpp
     src/geometry/Mesh.cpp
+    src/scene/Scene.cpp
 )
 target_include_directories(showroom_core PUBLIC src)
 target_link_libraries(showroom_core PUBLIC stb_image)
@@ -37,6 +38,9 @@ add_executable(mesh_tests tests/mesh_main.cpp tests/mesh_tests.cpp)
 target_link_libraries(mesh_tests PRIVATE showroom_core)
 target_compile_definitions(mesh_tests PRIVATE SHOWROOM_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets")
 
+add_executable(scene_tests tests/scene_main.cpp tests/scene_tests.cpp)
+target_link_libraries(scene_tests PRIVATE showroom_core)
+
 if(MSVC)
     target_compile_options(showroom_core PRIVATE /W4 /utf-8)
     target_compile_options(showroom PRIVATE /W4 /utf-8)
@@ -44,6 +48,7 @@ if(MSVC)
     target_compile_options(image_tests PRIVATE /W4 /utf-8)
     target_compile_options(framebuffer_tests PRIVATE /W4 /utf-8)
     target_compile_options(mesh_tests PRIVATE /W4 /utf-8)
+    target_compile_options(scene_tests PRIVATE /W4 /utf-8)
 else()
     target_compile_options(showroom_core PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(showroom PRIVATE -Wall -Wextra -Wpedantic)
@@ -51,4 +56,5 @@ else()
     target_compile_options(image_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(framebuffer_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(mesh_tests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(scene_tests PRIVATE -Wall -Wextra -Wpedantic)
 endif()

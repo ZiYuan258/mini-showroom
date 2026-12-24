@@ -6,13 +6,13 @@
 
 > **当前状态**
 >
-> Phase 0/1 已完成；M1 数学、M2 图像/纹理工具、M3 帧缓冲、M4 窗口显示、M5 OBJ/MTL 读取已完成。`unit_tests` 13 项、`image_tests` 19 项、`framebuffer_tests` 32 项、`mesh_tests` 51 项全部通过。freeglut 窗口和 9 件文物素材已经就绪，三维渲染尚未接入。
+> Phase 0/1 已完成；M1 数学、M2 图像/纹理工具、M3 帧缓冲、M4 窗口显示、M5 OBJ/MTL 读取、M6 场景数据已完成。`unit_tests` 13 项、`image_tests` 19 项、`framebuffer_tests` 32 项、`mesh_tests` 51 项、`scene_tests` 39 项全部通过。freeglut 窗口和 9 件文物素材已经就绪，三维渲染尚未接入。
 >
 > 现在运行程序会打开一个 960×540 的窗口，标题 `Mini 3D Showroom - M4`，显示 **CPU 逐像素生成的渐变测试图**（左下深蓝 → 右侧亮红、底部黄橙 → 顶部青绿），**左上角有一个 40×40 的红色方向方块**。按 `Esc` 或关闭窗口按钮退出，退出码 0。
 >
 > 红块在左上角说明 CPU 帧缓冲第 0 行（屏幕顶部）在显示时被正确翻到了窗口顶部；如果忘了翻转，它会出现在左下角。
 >
-> `src/core/math/` 提供 `Vec2/Vec3/Vec4/Mat4`、点/方向/通用齐次变换、列主序矩阵、平移/缩放/旋转、透视投影和 `lookAt`；`src/core/image/` 提供 JPG/PNG 解码与最近邻纹理采样；`src/core/framebuffer/` 提供颜色缓冲 + 深度缓冲（Z-Buffer 深度测试，`z_ndc` 越小越近，初值 2.0）；`src/geometry/` 提供 OBJ/MTL 读取（三张表 + 面表、四种 `f` 写法、`usemtl` 多材质）；`src/app/` 提供 `Viewport`（freeglut 窗口、键鼠事件、把 `Framebuffer` 显示到窗口）。测试命令见“构建与运行 → 测试”；下一步是 M6 场景数据。
+> `src/core/math/` 提供 `Vec2/Vec3/Vec4/Mat4`、点/方向/通用齐次变换、列主序矩阵、平移/缩放/旋转、透视投影和 `lookAt`；`src/core/image/` 提供 JPG/PNG 解码与最近邻纹理采样；`src/core/framebuffer/` 提供颜色缓冲 + 深度缓冲（Z-Buffer 深度测试，`z_ndc` 越小越近，初值 2.0）；`src/geometry/` 提供 OBJ/MTL 读取（三张表 + 面表、四种 `f` 写法、`usemtl` 多材质）；`src/scene/` 提供相机、灯光、物体实例和场景容器；`src/app/` 提供 `Viewport`（freeglut 窗口、键鼠事件、把 `Framebuffer` 显示到窗口）。测试命令见“构建与运行 → 测试”；下一步是 M7 变换链。
 >
 > 场景素材（9 件带自带基色贴图的历史文物风格 OBJ，其中油灯含玻璃/火焰透明材质；另有 2 张 CC0 场景纹理）已下载、转换、预览校验，见 [assets/README.md](assets/README.md)。纹理解码、帧缓冲、窗口显示与 OBJ/MTL 读取已接入；三角形光栅化、渲染管线、场景配置和实验尚未实现。
 
@@ -55,6 +55,7 @@
 | M3 帧缓冲 | [M3-framebuffer-api.md](docs/guides/M3-framebuffer-api.md) |
 | M4 窗口显示 | [M4-window-viewport-api.md](docs/guides/M4-window-viewport-api.md) |
 | M5 OBJ/MTL | [M5-mesh-api.md](docs/guides/M5-mesh-api.md) |
+| M6 场景数据 | [M6-scene-api.md](docs/guides/M6-scene-api.md) |
 
 ## 计划实现的功能
 
@@ -121,7 +122,7 @@ PBL/
 ├── docs/                     # 开发日志与交付文档
 │   ├── DEVLOG.md             # 开发日志索引（每条记录在 devlog/ 下）
 │   ├── devlog/               # 逐条开发记录：YYYY-MM-DD-NN.md
-│   ├── guides/               # 模块接口说明：README 索引 + M1/M2/M3/M4/M5 各一份
+│   ├── guides/               # 模块接口说明：README 索引 + M1–M6 各一份
 │   └── images/
 │       └── showroom-topview-plan.png    # 场景俯视规划图（程序绘制）
 ├── experiments/
@@ -137,7 +138,7 @@ PBL/
 │   │   ├── image/            # Image 解码、Texture 最近邻采样（已完成）
 │   │   └── framebuffer/      # 颜色缓冲 + 深度缓冲 / Z-Buffer 深度测试（已完成）
 │   ├── geometry/             # Mesh、OBJ/MTL 读取（已完成）；曲线、自由曲面（规划）
-│   ├── scene/                # 相机、灯光、材质、场景状态（规划）
+│   ├── scene/                # 相机、灯光、物体实例、场景状态（已完成）
 │   ├── raster/               # 变换、裁剪、光栅化、深度、纹理、光照、阴影（规划）
 │   ├── raytrace/             # 射线求交、直接光照、一次间接光（规划）
 │   ├── nav/                  # 漫游控制、参观路线、二维导航图（规划）
@@ -234,11 +235,15 @@ cmake --build --preset release
 # OBJ / MTL 读取（51 项）
 .\build\debug\mesh_tests.exe
 
+# 场景数据（39 项）
+.\build\debug\scene_tests.exe
+
 # Linux / macOS
 ./build/debug/unit_tests
 ./build/debug/image_tests
 ./build/debug/framebuffer_tests
 ./build/debug/mesh_tests
+./build/debug/scene_tests
 ```
 
 `unit_tests` 覆盖 `Vec3` 的点积/叉积/长度/归一化、平移对点与方向的不同作用、绕 Y 轴旋转、透视投影的 `w = -z` 与深度映射、`lookAt` 的相机前方，以及矩阵乘法顺序；不依赖窗口和素材文件。
@@ -248,6 +253,8 @@ cmake --build --preset release
 `framebuffer_tests` 覆盖颜色/深度缓冲分配、`clear` 与 `clearDepth`、`y * width + x` 下标与 `row(y)`、越界读写、Z-Buffer 深度测试（更近才通过）、片元到达顺序无关、相等深度保留先到的、`resize` 重置、NaN 深度拒绝；不依赖窗口和素材文件，只使用合成的常量颜色。
 
 `mesh_tests` 覆盖 OBJ 的 `v/vt/vn` 三张表与面表、`f` 的四种写法、三张表编号独立、负数索引、四边形扇形三角化、`mtllib/usemtl/map_Kd`、未知材质回退，以及真实素材的三角形数/材质分组数（油灯 7208 面、胸像 17456 面等）；生成的测试 OBJ/MTL 写到系统临时目录，不污染仓库。
+
+`scene_tests` 覆盖 `Camera` 的 `view/projection`、`setAspectFromSize`、`Scene` 的网格/实例添加与越界查询、实例变换、按名字查找、可见三角形统计、无效网格下标跳过、`clear` 恢复默认；不依赖窗口和素材文件。
 
 窗口显示（M4）没有自动测试目标，需手动运行 `showroom.exe` 目视确认：窗口出现、渐变方向正确、红块在左上角、Esc 正常退出。
 
@@ -314,7 +321,7 @@ git diff --check
 
 - [x] Phase 0：目录、Git、CMake 和最小构建
 - [x] Phase 1：freeglut 窗口与博物馆素材（含自带贴图）已完成并预览校验
-- [ ] Phase 2：M1 数学（13 项）、M2 图像/纹理（19 项）、M3 帧缓冲 / Z-Buffer（32 项）、M4 窗口显示、M5 OBJ/MTL 读取（51 项）已完成；M6 场景数据待做
+- [x] Phase 2：M1 数学（13 项）、M2 图像/纹理（19 项）、M3 帧缓冲 / Z-Buffer（32 项）、M4 窗口显示、M5 OBJ/MTL 读取（51 项）、M6 场景数据（39 项）已完成
 - [ ] Phase 3：变换、投影、裁剪、背面剔除、光栅化、Z-Buffer
 - [ ] Phase 4：纹理、光照、Flat/Gouraud/Phong 着色
 - [ ] Phase 5：阴影深度图、可移动灯光和挡光物体
