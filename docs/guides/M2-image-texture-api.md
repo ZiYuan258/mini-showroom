@@ -1,6 +1,6 @@
 # M2 接口使用说明：图像与纹理
 
-> 返回 [项目 README](../../README.md) ｜ 实现计划见教学工作区 `pbl/plan/modules/M02-image.md`
+> 返回 [接口文档索引](README.md) ｜ [项目 README](../../README.md) ｜ 实现计划见教学工作区 `pbl/plan/modules/M02-image.md`
 >
 > 本文只讲**怎么用** M2 的接口。M2 是工具层（图片解码 + 最近邻采样），不是课程考点；课程里的纹理映射、透视校正、过滤和阴影在 M12–M15。
 

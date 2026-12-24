@@ -1,0 +1,31 @@
+# 模块接口文档索引
+
+> 返回 [项目 README](../../README.md) ｜ 计划在 `D:\Vibe coding\computer graphic\pbl\plan\`
+
+这里放各模块的**接口使用说明**：只讲“怎么用、输入输出、约定、易错点”，不重复计划和开发日志。每完成一个模块，补一份对应文件。
+
+## 文档列表
+
+| 模块 | 类型 | 文档 | 一句话 |
+|---|---|---|---|
+| M1 数学 | 课程内容 | [M1-math-api.md](M1-math-api.md) | `Vec2/3/4`、`Mat4`、`lookAt`、`perspective`、点/方向/通用变换 |
+| M2 图像/纹理 | 工具层 | [M2-image-texture-api.md](M2-image-texture-api.md) | `Image::load`、`Texture::sample`、UV 约定、通道与 v 方向 |
+| M3 帧缓冲 | 课程内容 | [M3-framebuffer-api.md](M3-framebuffer-api.md) | 颜色缓冲 + 深度缓冲、`clear`、Z-Buffer `depthTestAndWrite` |
+| M4 窗口显示 | 工具层 | [M4-window-viewport-api.md](M4-window-viewport-api.md) | `Viewport` 开窗、Esc、`present(Framebuffer)`、y 翻转 |
+| M5 OBJ/MTL | 课程内容 | [M5-mesh-api.md](M5-mesh-api.md) | `Mesh::load`、`Face`/`Vertex`/`Material`、多材质与贴图路径 |
+
+> 后续 M6 场景、M7 变换链、M8 裁剪、M10 光栅化、M13 光照、M15 阴影等，做到时各补一份。
+
+## 怎么用这些文档
+
+1. 写代码前先看对应模块的“接口”和“约定”两节；
+2. 接口签名与字段以源码为准，文档与源码不一致时以源码为准并顺手修文档；
+3. “课程内容”类模块（M1/M3/M5）的约定要能口头解释；“工具层”类模块（M2/M4）会用接口即可，不必背内部实现；
+4. 每份文档末尾都有自测问题，验收前过一遍。
+
+## 命名与维护约定
+
+- 文件名：`M<模块号>-<主题>-api.md`；
+- 每份文档统一结构：这一层是什么 → 快速上手 → 接口 → 约定/易错点 → 后续怎么用 → 验证 → 自测问题；
+- 新模块完成后：新建文档、在本索引加一行、在 README 的 `docs/guides/` 目录树里补文件名；
+- 只追加、不改历史结论；接口变更时直接改对应文档，并在开发日志记一条。

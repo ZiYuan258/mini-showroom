@@ -1,6 +1,6 @@
 # M4 接口使用说明：窗口显示（Viewport）
 
-> 返回 [项目 README](../../README.md) ｜ 实现计划见教学工作区 `pbl/plan/modules/M04-window-display.md`
+> 返回 [接口文档索引](README.md) ｜ [项目 README](../../README.md) ｜ 实现计划见教学工作区 `pbl/plan/modules/M04-window-display.md`
 >
 > 本文只讲**怎么用** M4 的窗口显示接口。M4 是工具层：负责开窗、键鼠、把 CPU 帧缓冲显示到屏幕；它不做三维计算，不是课程考点。课程内容在 M1–M3（数学、帧缓冲）和后续光栅化/光照/阴影模块。
 
@@ -97,7 +97,7 @@ int main()
 ### 已删除/未暴露的内容
 
 - 没有公开的 `pollEvents()`、`shouldClose()`、`onKey` 等；事件循环完全由 freeglut 的 `glutMainLoop()` 驱动；
-- `Viewport` 不可拷贝/移动（内部持有注册到 freeglut 的全局指针和显示缓冲）；把它声明为局部变量即可。
+- 代码没有显式删除拷贝/移动构造，但 `Viewport` 内部会把自己登记到 freeglut 的全局指针，**不要拷贝或移动它**；正常用法就是把它声明成 `main` 里的局部对象。
 
 ---
 

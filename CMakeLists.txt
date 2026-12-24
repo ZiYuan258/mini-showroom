@@ -14,6 +14,7 @@ add_library(showroom_core STATIC
     src/core/image/Image.cpp
     src/core/image/Texture.cpp
     src/core/framebuffer/Framebuffer.cpp
+    src/geometry/Mesh.cpp
 )
 target_include_directories(showroom_core PUBLIC src)
 target_link_libraries(showroom_core PUBLIC stb_image)
@@ -32,16 +33,22 @@ add_executable(showroom src/main.cpp src/app/Viewport.cpp)
 target_include_directories(showroom PRIVATE src)
 target_link_libraries(showroom PRIVATE showroom_core freeglut_static OpenGL::GL)
 
+add_executable(mesh_tests tests/mesh_main.cpp tests/mesh_tests.cpp)
+target_link_libraries(mesh_tests PRIVATE showroom_core)
+target_compile_definitions(mesh_tests PRIVATE SHOWROOM_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets")
+
 if(MSVC)
     target_compile_options(showroom_core PRIVATE /W4 /utf-8)
     target_compile_options(showroom PRIVATE /W4 /utf-8)
     target_compile_options(unit_tests PRIVATE /W4 /utf-8)
     target_compile_options(image_tests PRIVATE /W4 /utf-8)
     target_compile_options(framebuffer_tests PRIVATE /W4 /utf-8)
+    target_compile_options(mesh_tests PRIVATE /W4 /utf-8)
 else()
     target_compile_options(showroom_core PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(showroom PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(unit_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(image_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(framebuffer_tests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(mesh_tests PRIVATE -Wall -Wextra -Wpedantic)
 endif()

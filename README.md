@@ -6,15 +6,15 @@
 
 > **当前状态**
 >
-> Phase 0/1 已完成；M1 数学、M2 图像/纹理工具、M3 帧缓冲、M4 窗口显示已完成。`unit_tests` 13 项、`image_tests` 19 项、`framebuffer_tests` 32 项全部通过。freeglut 窗口和 9 件文物素材已经就绪，三维渲染尚未接入。
+> Phase 0/1 已完成；M1 数学、M2 图像/纹理工具、M3 帧缓冲、M4 窗口显示、M5 OBJ/MTL 读取已完成。`unit_tests` 13 项、`image_tests` 19 项、`framebuffer_tests` 32 项、`mesh_tests` 51 项全部通过。freeglut 窗口和 9 件文物素材已经就绪，三维渲染尚未接入。
 >
 > 现在运行程序会打开一个 960×540 的窗口，标题 `Mini 3D Showroom - M4`，显示 **CPU 逐像素生成的渐变测试图**（左下深蓝 → 右侧亮红、底部黄橙 → 顶部青绿），**左上角有一个 40×40 的红色方向方块**。按 `Esc` 或关闭窗口按钮退出，退出码 0。
 >
 > 红块在左上角说明 CPU 帧缓冲第 0 行（屏幕顶部）在显示时被正确翻到了窗口顶部；如果忘了翻转，它会出现在左下角。
 >
-> `src/core/math/` 提供 `Vec2/Vec3/Vec4/Mat4`、点/方向/通用齐次变换、列主序矩阵、平移/缩放/旋转、透视投影和 `lookAt`；`src/core/image/` 提供 JPG/PNG 解码与最近邻纹理采样；`src/core/framebuffer/` 提供颜色缓冲 + 深度缓冲（Z-Buffer 深度测试，`z_ndc` 越小越近，初值 2.0）；`src/app/` 提供 `Viewport`（freeglut 窗口、键鼠事件、把 `Framebuffer` 显示到窗口）。测试命令见“构建与运行 → 测试”；下一步是 M5 OBJ/MTL 读取。
+> `src/core/math/` 提供 `Vec2/Vec3/Vec4/Mat4`、点/方向/通用齐次变换、列主序矩阵、平移/缩放/旋转、透视投影和 `lookAt`；`src/core/image/` 提供 JPG/PNG 解码与最近邻纹理采样；`src/core/framebuffer/` 提供颜色缓冲 + 深度缓冲（Z-Buffer 深度测试，`z_ndc` 越小越近，初值 2.0）；`src/geometry/` 提供 OBJ/MTL 读取（三张表 + 面表、四种 `f` 写法、`usemtl` 多材质）；`src/app/` 提供 `Viewport`（freeglut 窗口、键鼠事件、把 `Framebuffer` 显示到窗口）。测试命令见“构建与运行 → 测试”；下一步是 M6 场景数据。
 >
-> 场景素材（9 件带自带基色贴图的历史文物风格 OBJ，其中油灯含玻璃/火焰透明材质；另有 2 张 CC0 场景纹理）已下载、转换、预览校验，见 [assets/README.md](assets/README.md)。纹理解码、帧缓冲与窗口显示已接入；OBJ/MTL 读取、三角形光栅化、渲染管线、场景配置和实验尚未实现。
+> 场景素材（9 件带自带基色贴图的历史文物风格 OBJ，其中油灯含玻璃/火焰透明材质；另有 2 张 CC0 场景纹理）已下载、转换、预览校验，见 [assets/README.md](assets/README.md)。纹理解码、帧缓冲、窗口显示与 OBJ/MTL 读取已接入；三角形光栅化、渲染管线、场景配置和实验尚未实现。
 
 ## 项目目标
 
@@ -33,6 +33,7 @@
 | 编译器 | Windows：MinGW-w64 GCC；Linux：GCC/Clang；macOS：Apple Clang |
 | 窗口与输入 | freeglut 3.8.0（源码随仓库提供）+ OpenGL，仅负责窗口、键鼠和像素显示 |
 | 图片解码 | 已接入 `stb_image` v2.34（提交 `1da9ade`），只负责 JPG/PNG 文件解码；纹理映射、采样、透视校正和阴影由自写 CPU 代码完成 |
+| 模型格式 | OBJ + MTL，自写解析器；支持 `v/vt/vn` 三张表、`f` 的四种写法、1 起始/负索引、`usemtl` 多材质与 `map_Kd` |
 | 版本管理 | Git + GitHub |
 | 编辑器 | Visual Studio Code + CMake Tools + C/C++ |
 
@@ -42,6 +43,18 @@
 - OpenGL 和 freeglut 只能用于创建窗口、接收输入和显示 CPU 生成的帧缓冲，不能代替三维渲染。
 - freeglut 是 GLUT 的开源实现，函数接口与 GLUT 一致；本项目按任务书要求使用 OpenGL + GLUT 路线。
 - 不引入 GLM、Eigen、现成光栅器或光追库来代替课程要求自行实现的部分。
+
+## 模块接口文档
+
+每个模块的接口、约定和易错点单独写在 [docs/guides/](docs/guides/README.md)：
+
+| 模块 | 文档 |
+|---|---|
+| M1 数学 | [M1-math-api.md](docs/guides/M1-math-api.md) |
+| M2 图像/纹理 | [M2-image-texture-api.md](docs/guides/M2-image-texture-api.md) |
+| M3 帧缓冲 | [M3-framebuffer-api.md](docs/guides/M3-framebuffer-api.md) |
+| M4 窗口显示 | [M4-window-viewport-api.md](docs/guides/M4-window-viewport-api.md) |
+| M5 OBJ/MTL | [M5-mesh-api.md](docs/guides/M5-mesh-api.md) |
 
 ## 计划实现的功能
 
@@ -108,7 +121,7 @@ PBL/
 ├── docs/                     # 开发日志与交付文档
 │   ├── DEVLOG.md             # 开发日志索引（每条记录在 devlog/ 下）
 │   ├── devlog/               # 逐条开发记录：YYYY-MM-DD-NN.md
-│   ├── guides/               # 模块接口使用说明（M2-image-texture-api.md、M4-window-viewport-api.md）
+│   ├── guides/               # 模块接口说明：README 索引 + M1/M2/M3/M4/M5 各一份
 │   └── images/
 │       └── showroom-topview-plan.png    # 场景俯视规划图（程序绘制）
 ├── experiments/
@@ -123,7 +136,7 @@ PBL/
 │   │   ├── math/             # Vec2/Vec3/Vec4/Mat4 与矩阵变换（已完成）
 │   │   ├── image/            # Image 解码、Texture 最近邻采样（已完成）
 │   │   └── framebuffer/      # 颜色缓冲 + 深度缓冲 / Z-Buffer 深度测试（已完成）
-│   ├── geometry/             # Mesh、OBJ、曲线、自由曲面（规划）
+│   ├── geometry/             # Mesh、OBJ/MTL 读取（已完成）；曲线、自由曲面（规划）
 │   ├── scene/                # 相机、灯光、材质、场景状态（规划）
 │   ├── raster/               # 变换、裁剪、光栅化、深度、纹理、光照、阴影（规划）
 │   ├── raytrace/             # 射线求交、直接光照、一次间接光（规划）
@@ -143,7 +156,7 @@ PBL/
 └── .gitignore
 ```
 
-`src/` 下除 `app/`、`core/math`、`core/image`、`core/framebuffer` 外的模块目录和 `assets/scenes/` 目前是空的（规划中），Git 不跟踪空目录；等对应文件加入后会自动进入版本库。
+`src/` 下除 `app/`、`core/math`、`core/image`、`core/framebuffer`、`geometry/` 外的模块目录和 `assets/scenes/` 目前是空的（规划中），Git 不跟踪空目录；等对应文件加入后会自动进入版本库。
 
 ## 环境要求
 
@@ -218,10 +231,14 @@ cmake --build --preset release
 # 帧缓冲 / Z-Buffer（32 项）
 .\build\debug\framebuffer_tests.exe
 
+# OBJ / MTL 读取（51 项）
+.\build\debug\mesh_tests.exe
+
 # Linux / macOS
 ./build/debug/unit_tests
 ./build/debug/image_tests
 ./build/debug/framebuffer_tests
+./build/debug/mesh_tests
 ```
 
 `unit_tests` 覆盖 `Vec3` 的点积/叉积/长度/归一化、平移对点与方向的不同作用、绕 Y 轴旋转、透视投影的 `w = -z` 与深度映射、`lookAt` 的相机前方，以及矩阵乘法顺序；不依赖窗口和素材文件。
@@ -229,6 +246,8 @@ cmake --build --preset release
 `image_tests` 读取 `assets/` 下的真实 JPG/PNG，检查尺寸、通道数、关键像素值、失败路径，以及纹理采样方向与 repeat 环绕。素材路径由 CMake 在编译期注入，所以从任意工作目录运行都能找到文件。
 
 `framebuffer_tests` 覆盖颜色/深度缓冲分配、`clear` 与 `clearDepth`、`y * width + x` 下标与 `row(y)`、越界读写、Z-Buffer 深度测试（更近才通过）、片元到达顺序无关、相等深度保留先到的、`resize` 重置、NaN 深度拒绝；不依赖窗口和素材文件，只使用合成的常量颜色。
+
+`mesh_tests` 覆盖 OBJ 的 `v/vt/vn` 三张表与面表、`f` 的四种写法、三张表编号独立、负数索引、四边形扇形三角化、`mtllib/usemtl/map_Kd`、未知材质回退，以及真实素材的三角形数/材质分组数（油灯 7208 面、胸像 17456 面等）；生成的测试 OBJ/MTL 写到系统临时目录，不污染仓库。
 
 窗口显示（M4）没有自动测试目标，需手动运行 `showroom.exe` 目视确认：窗口出现、渐变方向正确、红块在左上角、Esc 正常退出。
 
@@ -295,7 +314,7 @@ git diff --check
 
 - [x] Phase 0：目录、Git、CMake 和最小构建
 - [x] Phase 1：freeglut 窗口与博物馆素材（含自带贴图）已完成并预览校验
-- [ ] Phase 2：M1 数学（13 项测试）、M2 图像/纹理（19 项测试）、M3 帧缓冲 / Z-Buffer（32 项测试）、M4 窗口显示已完成；M5 OBJ 读取待做
+- [ ] Phase 2：M1 数学（13 项）、M2 图像/纹理（19 项）、M3 帧缓冲 / Z-Buffer（32 项）、M4 窗口显示、M5 OBJ/MTL 读取（51 项）已完成；M6 场景数据待做
 - [ ] Phase 3：变换、投影、裁剪、背面剔除、光栅化、Z-Buffer
 - [ ] Phase 4：纹理、光照、Flat/Gouraud/Phong 着色
 - [ ] Phase 5：阴影深度图、可移动灯光和挡光物体
@@ -313,7 +332,8 @@ git diff --check
 | 图像与纹理加载 | 待填写 | `src/core/image/` |
 | 帧缓冲与深度测试 | 待填写 | `src/core/framebuffer/` |
 | 窗口与显示 | 待填写 | `src/app/Viewport.h/.cpp` |
-| 几何、OBJ 与曲面 | 待填写 | `src/geometry/` |
+| OBJ/MTL 读取 | 待填写 | `src/geometry/Mesh.h/.cpp` |
+| 曲线与自由曲面 | 待填写 | `src/geometry/`（后续） |
 | 场景与相机 | 待填写 | `src/scene/` |
 | 变换、裁剪与光栅化 | 待填写 | `src/raster/` |
 | 光照、纹理与阴影 | 待填写 | `src/raster/` |
