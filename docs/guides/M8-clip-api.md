@@ -2,7 +2,7 @@
 
 > 返回 [接口文档索引](README.md) ｜ 背景与实现笔记见教学工作区 `pbl/plan/modules/M08-clip.md`
 >
-> **状态：已实现（2026-12-25）。** 源码为 `src/raster/Clip.h` / `Clip.cpp`，`Clip.cpp` 编入 `showroom_core`；`tests/clip_main.cpp` + `tests/clip_tests.cpp` 是 `clip_tests` 目标。实际运行 `clip_tests` **94 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；其余六套旧测试不回归。`showroom.exe` 当前是 M8 近平面线框调试图。**这是工具/顶点层的接口，不代表 M9 背面剔除、M10 像素填充、M11 深度测试已实现。**
+> **状态：已实现（2026-12-25）。** 源码为 `src/raster/Clip.h` / `Clip.cpp`，`Clip.cpp` 编入 `showroom_core`；`tests/clip/clip_main.cpp` + `tests/clip/clip_tests.cpp` 是 `clip_tests` 目标。实际运行 `clip_tests` **94 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；其余七套测试不回归。`showroom.exe` 在 M8 完成后曾是本文所述近平面线框调试图，现已进入 M9 背面剔除调试；后续模块见 [接口文档索引](README.md)。**这是工具/顶点层的接口，本身不包含 M9 背面剔除、M10 像素填充或 M11 深度测试。**
 
 ## 1. 文件与类型
 
@@ -10,7 +10,7 @@
 |---|---|
 | `src/raster/Clip.h` | `ClipPlane`、`ClipVertex`、`ClipTriangle`、`ClippedPolygon`、`ScreenTriangle` 与三个函数声明 |
 | `src/raster/Clip.cpp` | 六面半空间距离、交点与属性 lerp、边界处理、逐面裁剪、去重、扇形三角化、M7 公式投影 |
-| `tests/clip_main.cpp`、`tests/clip_tests.cpp` | `clip_tests` 入口与 94 项检查（不含窗口/素材依赖） |
+| `tests/clip/clip_main.cpp`、`tests/clip/clip_tests.cpp` | `clip_tests` 入口与 94 项检查（不含窗口/素材依赖） |
 
 ```cpp
 #include "raster/Clip.h"
@@ -224,7 +224,7 @@ echo $LASTEXITCODE
 .\build\debug\transform_tests.exe    # 49 项
 ```
 
-`scene_tests`、`transform_tests`、`clip_tests` 的入口调用 `tests/console_utf8.h` 的 `enableUtf8Console()`，在 Windows GBK/CP936 的 `cmd` 中也能正确显示中文 `[PASS]` 测试名。
+`scene_tests`、`transform_tests`、`clip_tests` 的入口调用 `tests/common/console_utf8.h` 的 `enableUtf8Console()`，在 Windows GBK/CP936 的 `cmd` 中也能正确显示中文 `[PASS]` 测试名。测试源码现按模块整理在 `tests/<模块>/`，见 [tests/README.md](../../tests/README.md)。
 
 **窗口验证**：运行 `.\build\debug\showroom.exe` 打开标题 `Mini 3D Showroom - M8 - Clipping`、960×540 的窗口。A=(-0.05,0.02,2.91) 比近平面更近，B=(0.6,-1.1,0)、C=(-0.6,-1.1,0) 在视锥内；实际输出 `3 输入顶点 -> 4 个裁后顶点 -> 2 个三角形`，裁后顶点 clip：`(0.81480,-2.65563,2.80581,3.0)`、`(-0.81480,-2.65563,2.80581,3.0)`、`(-0.07047,0.03899,-0.1,0.1)`、`(-0.06487,0.03899,-0.1,0.1)`；切边参数 `0.003436`、`0.996564`（第二点为 C→A 的 `t≈0.9966`）；标记取整中心 `(610,509)`、`(350,509)`、`(142,165)`、`(169,165)`。截图：![M8 近平面裁剪线框图](../images/m8-clip-wireframe.png)。青色线框是裁后的窄梯形，较暗的线是原三角形；仍然不填充、不做背面剔除/深度。
 

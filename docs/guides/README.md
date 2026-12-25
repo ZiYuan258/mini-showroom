@@ -16,8 +16,9 @@
 | M6 场景数据 | 课程 + 工程 | [M6-scene-api.md](M6-scene-api.md) | `Camera`、`Light`、`MeshInstance`、`Scene`（已实现，39 项测试） |
 | M7 变换链 | 课程内容 | [M7-transform-api.md](M7-transform-api.md) | `modelViewProjection`、`projectVertex`、`ScreenVertex`（已实现，49 项测试） |
 | M8 视景体裁剪 | 课程内容 | [M8-clip-api.md](M8-clip-api.md) | `halfSpaceDistance`、`clipTriangle`、`projectPolygon`、`ClipVertex`（已实现，94 项测试） |
+| M9 背面剔除 | 课程内容 | [M9-backface-api.md](M9-backface-api.md) | `signedArea2d`、`classifyTriangle`、`isCulled`、`cullTriangles`、`CullMode`（已实现，61 项测试） |
 
-> M6、M7、M8 已实现并核对签名；后续 M9 背面剔除、M10 光栅化、M13 光照、M15 阴影等，做到时各补一份。
+> M6–M9 已实现并核对签名；后续 M10 光栅化、M13 光照、M15 阴影等，做到时各补一份。测试源码按模块放在 `tests/<模块>/`，布局见 [tests/README.md](../../tests/README.md)。
 
 ## 怎么用这些文档
 

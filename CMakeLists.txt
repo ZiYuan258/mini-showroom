@@ -18,36 +18,44 @@ add_library(showroom_core STATIC
     src/scene/Scene.cpp
     src/raster/Transform.cpp
     src/raster/Clip.cpp
+    src/raster/Backface.cpp
 )
 target_include_directories(showroom_core PUBLIC src)
 target_link_libraries(showroom_core PUBLIC stb_image)
 
-add_executable(unit_tests tests/unit_tests.cpp)
+add_executable(unit_tests tests/math/unit_tests.cpp)
 target_link_libraries(unit_tests PRIVATE showroom_core)
 
-add_executable(image_tests tests/main.cpp tests/image_tests.cpp)
+add_executable(image_tests tests/image/image_main.cpp tests/image/image_tests.cpp)
 target_link_libraries(image_tests PRIVATE showroom_core)
 target_compile_definitions(image_tests PRIVATE SHOWROOM_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets")
 
-add_executable(framebuffer_tests tests/framebuffer_main.cpp tests/framebuffer_tests.cpp)
+add_executable(framebuffer_tests tests/framebuffer/framebuffer_main.cpp tests/framebuffer/framebuffer_tests.cpp)
 target_link_libraries(framebuffer_tests PRIVATE showroom_core)
 
 add_executable(showroom src/main.cpp src/app/Viewport.cpp)
 target_include_directories(showroom PRIVATE src)
 target_link_libraries(showroom PRIVATE showroom_core freeglut_static OpenGL::GL)
 
-add_executable(mesh_tests tests/mesh_main.cpp tests/mesh_tests.cpp)
+add_executable(mesh_tests tests/mesh/mesh_main.cpp tests/mesh/mesh_tests.cpp)
 target_link_libraries(mesh_tests PRIVATE showroom_core)
 target_compile_definitions(mesh_tests PRIVATE SHOWROOM_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets")
 
-add_executable(scene_tests tests/scene_main.cpp tests/scene_tests.cpp)
+add_executable(scene_tests tests/scene/scene_main.cpp tests/scene/scene_tests.cpp)
 target_link_libraries(scene_tests PRIVATE showroom_core)
+target_include_directories(scene_tests PRIVATE tests/common)
 
-add_executable(transform_tests tests/transform_main.cpp tests/transform_tests.cpp)
+add_executable(transform_tests tests/transform/transform_main.cpp tests/transform/transform_tests.cpp)
 target_link_libraries(transform_tests PRIVATE showroom_core)
+target_include_directories(transform_tests PRIVATE tests/common)
 
-add_executable(clip_tests tests/clip_main.cpp tests/clip_tests.cpp)
+add_executable(clip_tests tests/clip/clip_main.cpp tests/clip/clip_tests.cpp)
 target_link_libraries(clip_tests PRIVATE showroom_core)
+target_include_directories(clip_tests PRIVATE tests/common)
+
+add_executable(winding_tests tests/winding/winding_main.cpp tests/winding/winding_tests.cpp)
+target_link_libraries(winding_tests PRIVATE showroom_core)
+target_include_directories(winding_tests PRIVATE tests/common)
 
 if(MSVC)
     target_compile_options(showroom_core PRIVATE /W4 /utf-8)
@@ -59,6 +67,7 @@ if(MSVC)
     target_compile_options(scene_tests PRIVATE /W4 /utf-8)
     target_compile_options(transform_tests PRIVATE /W4 /utf-8)
     target_compile_options(clip_tests PRIVATE /W4 /utf-8)
+    target_compile_options(winding_tests PRIVATE /W4 /utf-8)
 else()
     target_compile_options(showroom_core PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(showroom PRIVATE -Wall -Wextra -Wpedantic)
@@ -69,4 +78,5 @@ else()
     target_compile_options(scene_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(transform_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(clip_tests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(winding_tests PRIVATE -Wall -Wextra -Wpedantic)
 endif()

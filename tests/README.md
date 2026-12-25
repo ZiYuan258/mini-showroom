@@ -1,0 +1,39 @@
+# 测试目录
+
+测试源码按模块分目录，不再全部放在 `tests/` 根目录。目标名和可执行文件名保持不变，构建产物仍在 `build/debug/`（或 `build/release/`）。
+
+| 目录 | 对应模块 | CMake 目标 | 当前检查数 |
+|---|---|---|---:|
+| `math/` | M1 数学与矩阵 | `unit_tests` | 13 |
+| `image/` | M2 图像/纹理 | `image_tests` | 19 |
+| `framebuffer/` | M3 帧缓冲 / Z-Buffer | `framebuffer_tests` | 32 |
+| `mesh/` | M5 OBJ/MTL | `mesh_tests` | 51 |
+| `scene/` | M6 场景数据 | `scene_tests` | 39 |
+| `transform/` | M7 变换链 | `transform_tests` | 49 |
+| `clip/` | M8 视景体裁剪 | `clip_tests` | 94 |
+| `winding/` | M9 背面剔除 | `winding_tests` | 61 |
+| `common/` | 共用的测试辅助代码 | — | `console_utf8.h` |
+
+- 每个测试目标由 `main` 入口和检查实现两个 `.cpp` 组成；M1 历史较短，仍合在 `math/unit_tests.cpp` 一个文件里，目标名也保留为 `unit_tests`。
+- `common/console_utf8.h` 只给测试入口使用。它为 Windows 控制台启用 UTF-8，避免中文测试名在 CP936 下乱码。
+- 图片和模型测试的素材路径由 CMake 在编译期注入，不依赖运行时工作目录。
+
+新增一个模块的测试时，新建 `tests/<模块>/`，在该目录放入口和断言文件，再在根 `CMakeLists.txt` 添加目标并链接 `showroom_core`；需要 `console_utf8.h` 的目标加一行：
+
+```cmake
+target_include_directories(<目标名> PRIVATE tests/common)
+```
+
+## 构建后运行
+
+```powershell
+Set-Location D:\PBL
+cmake --preset debug
+cmake --build --preset debug
+
+# 例：运行 M9 测试
+.\build\debug\winding_tests.exe
+echo $LASTEXITCODE
+```
+
+各目标当前预期为 13 / 19 / 32 / 51 / 39 / 49 / 94 / 61 项 `[PASS]`，最后一行 `ALL PASSED (0 failure(s))`，退出码 0。完整命令和回归说明见仓库根 [README](../README.md#测试)。

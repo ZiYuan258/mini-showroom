@@ -1,19 +1,20 @@
 #include "app/Viewport.h"
 #include "core/framebuffer/Framebuffer.h"
-#include "raster/Clip.h"
+#include "raster/Backface.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <string>
+#include <vector>
 
 namespace
 {
 
-    // M8 调试显示：只把裁剪后的屏幕三角形画成线框，不填充、不做深度测试。
-    // 像素坐标由这里的取整决定；projectPolygon 输出的 screen 仍是连续浮点坐标。
+    // M9 调试显示：直接使用屏幕空间三角形，验证绕序剔除并画成线框。
+    // 这里不填充、不做深度测试，也不重新跑 M7/M8；两段管线在 winding_tests 中联测。
     void drawPoint(Framebuffer &framebuffer, const Vec2 &point, int halfSize, Color32 color)
     {
         const int cx = static_cast<int>(std::lround(point.x));
@@ -41,15 +42,48 @@ namespace
         }
     }
 
-    ClipVertex makeClipVertex(const Mat4 &mvp, const Mat4 &model, const Vec3 &localPosition,
-                              const Vec3 &color)
+    ScreenVertex makeScreenVertex(const Vec2 &screen)
     {
-        ClipVertex vertex;
-        const Vec4 world = transformPoint(model, localPosition);
-        vertex.worldPosition = {world.x, world.y, world.z};
-        vertex.color = color;
-        vertex.clip = transform(mvp, Vec4{localPosition.x, localPosition.y, localPosition.z, 1.0F});
+        ScreenVertex vertex;
+        vertex.clip = {screen.x, screen.y, 0.0F, 1.0F};
+        vertex.ndc = {screen.x, screen.y, 0.0F};
+        vertex.screen = screen;
+        vertex.status = ProjectionStatus::Projected;
         return vertex;
+    }
+
+    ScreenTriangle makeScreenTriangle(const Vec2 &a, const Vec2 &b, const Vec2 &c)
+    {
+        ScreenTriangle triangle;
+        triangle.vertices = {makeScreenVertex(a), makeScreenVertex(b), makeScreenVertex(c)};
+        for (int i = 0; i < 3; ++i)
+        {
+            triangle.attributes[i].clip = triangle.vertices[i].clip;
+            triangle.attributes[i].worldPosition = {triangle.vertices[i].screen.x,
+                                                    triangle.vertices[i].screen.y, 0.0F};
+        }
+        return triangle;
+    }
+
+    void drawTriangleOutline(Framebuffer &framebuffer, const ScreenTriangle &triangle, Color32 color)
+    {
+        drawLine(framebuffer, triangle.vertices[0].screen, triangle.vertices[1].screen, color);
+        drawLine(framebuffer, triangle.vertices[1].screen, triangle.vertices[2].screen, color);
+        drawLine(framebuffer, triangle.vertices[2].screen, triangle.vertices[0].screen, color);
+    }
+
+    const char *faceName(FaceSide side)
+    {
+        switch (side)
+        {
+        case FaceSide::Front:
+            return "Front";
+        case FaceSide::Back:
+            return "Back";
+        case FaceSide::Degenerate:
+            return "Degenerate";
+        }
+        return "Unknown";
     }
 
 } // namespace
@@ -59,100 +93,92 @@ int main()
     const int width = 960;
     const int height = 540;
     const Color32 background{10, 12, 16, 255};
-    const Color32 originalColor{52, 66, 78, 255};   // 原三角形参考线
-    const Color32 edgeColor{96, 220, 255, 255};     // 裁后线框
-    const Color32 vertexColor{255, 196, 64, 255};   // 裁后顶点标记
+    const Color32 acceptedColor{82, 232, 138, 255};  // 保留的正面线框
+    const Color32 acceptedVertexColor{255, 204, 84, 255};
+    const Color32 rejectedColor{126, 54, 62, 255};   // 被 Back 模式剔除的背面参考线
+    const Color32 degenerateColor{128, 142, 158, 255};
 
-    Scene scene;
-    scene.camera.eye = {0.0F, 0.0F, 3.0F};
-    scene.camera.target = {0.0F, 0.0F, 0.0F};
-    scene.camera.up = {0.0F, 1.0F, 0.0F};
-    scene.camera.fovYRadians = 0.7853981634F; // 45°
-    scene.camera.nearZ = 0.1F;
-    scene.camera.farZ = 100.0F;
-    scene.camera.setAspectFromSize(width, height);
+    // 三个屏幕空间样本（y 向下）：
+    //   左：视觉逆时针，area2 < 0 -> Front，保留；亮绿色。
+    //   右：镜像三角形，视觉顺时针，area2 > 0 -> Back，剔除；暗红色仅作参考。
+    //   中下：共线三点，area2 = 0 -> Degenerate，默认剔除；灰色 × 标记位置。
+    const ScreenTriangle front = makeScreenTriangle({110, 160}, {110, 380}, {380, 380});
+    const ScreenTriangle back = makeScreenTriangle({850, 160}, {850, 380}, {580, 380});
+    const ScreenTriangle degenerate = makeScreenTriangle({420, 455}, {480, 455}, {540, 455});
+    const std::vector<ScreenTriangle> candidates = {front, back, degenerate};
 
-    MeshInstance triangleInstance;
-    triangleInstance.name = "m8-near-clipped-triangle";
-    triangleInstance.transform = Mat4::identity();
+    TriangleStats stats;
+    const std::vector<ScreenTriangle> kept = cullTriangles(candidates, CullMode::Back, true, stats);
 
-    // 世界空间三角形：A 在近平面之前（w<nearZ），B、C 在视锥内。
-    // 相机在 (0,0,3) 看 -Z，因此相机空间 z_cam = z_world - 3，w = 3 - z_world：
-    //   A: z_cam = -0.09, w = 0.09 < nearZ=0.1（会被 M8 裁掉）
-    //   B/C: z_cam = -3.0, w = 3.0（可见）
-    const std::array<Vec3, 3> localVertices = {
-        Vec3{-0.05F, 0.02F, 2.91F},
-        Vec3{0.60F, -1.10F, 0.00F},
-        Vec3{-0.60F, -1.10F, 0.00F},
-    };
-    const std::array<Vec3, 3> colors = {
-        Vec3{1.0F, 0.25F, 0.25F},
-        Vec3{0.25F, 1.0F, 0.4F},
-        Vec3{0.35F, 0.5F, 1.0F},
-    };
-
-    const Mat4 mvp = modelViewProjection(scene, triangleInstance);
-    ClipTriangle triangle;
-    for (std::size_t i = 0; i < 3; ++i)
+    std::printf("M9 backface culling: CullMode::Back, cullDegenerate=true\n");
+    std::printf("input=%zu kept=%zu front=%zu back=%zu degenerate=%zu invalid=%zu\n",
+                stats.input, stats.kept, stats.front, stats.back, stats.degenerate, stats.invalid);
+    for (std::size_t i = 0; i < candidates.size(); ++i)
     {
-        triangle.vertices[i] =
-            makeClipVertex(mvp, triangleInstance.transform, localVertices[i], colors[i]);
+        const std::array<ScreenVertex, 3> &vertices = candidates[i].vertices;
+        const FaceSide side =
+            classifyTriangle(vertices[0].screen, vertices[1].screen, vertices[2].screen);
+        const bool culled = isCulled(side, CullMode::Back, true);
+        std::printf("  candidate %zu: area2=% .1f side=%s culled=%s\n", i,
+                    static_cast<double>(signedArea2d(vertices[0].screen, vertices[1].screen,
+                                                     vertices[2].screen)),
+                    faceName(side), culled ? "yes" : "no");
     }
+    std::fflush(stdout);
 
-    const ClippedPolygon clipped = clipTriangle(triangle);
-    const std::vector<ScreenTriangle> triangles = projectPolygon(clipped, width, height);
-    if (clipped.rejected || clipped.vertices.empty() || triangles.empty())
+    if (kept.size() != 1 || stats.input != 3 || stats.kept != 1 || stats.front != 1 ||
+        stats.back != 1 || stats.degenerate != 1 || stats.invalid != 0)
     {
-        std::fprintf(stderr, "M8 debug triangle: rejected or empty after clipping\n");
+        std::fprintf(stderr, "M9 debug scene: unexpected culling result\n");
         return 1;
-    }
-
-    std::printf("M8 frustum clipping: 3 input vertices -> %zu clipped vertices -> %zu triangles\n",
-                clipped.vertices.size(), triangles.size());
-    for (const float t : clipped.cutParameters)
-    {
-        std::printf("  edge cut parameter t = %.6f\n", t);
-    }
-    for (const ClipVertex &vertex : clipped.vertices)
-    {
-        std::printf("  clipped clip = (% .5f, % .5f, % .5f, %.5f)\n",
-                    vertex.clip.x, vertex.clip.y, vertex.clip.z, vertex.clip.w);
     }
 
     Framebuffer framebuffer(width, height);
     framebuffer.clear(background);
 
-    // 用较暗颜色画出 M7 风格的原始三角形，方便对比越出近平面的部分。
-    std::array<ScreenVertex, 3> original;
-    for (std::size_t i = 0; i < 3; ++i)
+    // 被剔除的背面只画暗色参考轮廓，没有顶点标记，也不是 kept 中的三角形。
+    for (const ScreenTriangle &triangle : candidates)
     {
-        original[i] = projectVertex(mvp, localVertices[i], width, height);
-    }
-    if (original[0].status == ProjectionStatus::Projected &&
-        original[1].status == ProjectionStatus::Projected &&
-        original[2].status == ProjectionStatus::Projected)
-    {
-        drawLine(framebuffer, original[0].screen, original[1].screen, originalColor);
-        drawLine(framebuffer, original[1].screen, original[2].screen, originalColor);
-        drawLine(framebuffer, original[2].screen, original[0].screen, originalColor);
-    }
-
-    // 画出裁后每个扇形的三条边，并标记裁后顶点。
-    for (const ScreenTriangle &tri : triangles)
-    {
-        drawLine(framebuffer, tri.vertices[0].screen, tri.vertices[1].screen, edgeColor);
-        drawLine(framebuffer, tri.vertices[1].screen, tri.vertices[2].screen, edgeColor);
-        drawLine(framebuffer, tri.vertices[2].screen, tri.vertices[0].screen, edgeColor);
-    }
-    for (const ScreenTriangle &tri : triangles)
-    {
-        for (const ScreenVertex &vertex : tri.vertices)
+        const FaceSide side = classifyTriangle(triangle.vertices[0].screen,
+                                               triangle.vertices[1].screen,
+                                               triangle.vertices[2].screen);
+        if (side == FaceSide::Back)
         {
-            drawPoint(framebuffer, vertex.screen, 3, vertexColor);
+            drawTriangleOutline(framebuffer, triangle, rejectedColor);
         }
     }
 
-    Viewport viewport(width, height, "Mini 3D Showroom - M8 - Clipping");
+    for (const ScreenTriangle &triangle : kept)
+    {
+        drawTriangleOutline(framebuffer, triangle, acceptedColor);
+        for (const ScreenVertex &vertex : triangle.vertices)
+        {
+            drawPoint(framebuffer, vertex.screen, 4, acceptedVertexColor);
+        }
+    }
+
+    // 给零面积样本一个可见标记；它不在 kept 中，也没有三角形轮廓。
+    for (const ScreenTriangle &triangle : candidates)
+    {
+        const FaceSide side = classifyTriangle(triangle.vertices[0].screen,
+                                               triangle.vertices[1].screen,
+                                               triangle.vertices[2].screen);
+        if (side == FaceSide::Degenerate)
+        {
+            const Vec2 center = {(triangle.vertices[0].screen.x + triangle.vertices[1].screen.x +
+                                  triangle.vertices[2].screen.x) /
+                                     3.0F,
+                                 (triangle.vertices[0].screen.y + triangle.vertices[1].screen.y +
+                                  triangle.vertices[2].screen.y) /
+                                     3.0F};
+            drawLine(framebuffer, {center.x - 7.0F, center.y - 7.0F},
+                     {center.x + 7.0F, center.y + 7.0F}, degenerateColor);
+            drawLine(framebuffer, {center.x - 7.0F, center.y + 7.0F},
+                     {center.x + 7.0F, center.y - 7.0F}, degenerateColor);
+        }
+    }
+
+    Viewport viewport(width, height, "Mini 3D Showroom - M9 - Backface Culling");
     viewport.run(framebuffer);
     return 0;
 }

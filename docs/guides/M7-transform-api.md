@@ -195,7 +195,7 @@ NDC 的 `x/y` 在 `[-1,1]` 内是视口范围，`z` 在 `[-1,1]` 对应近/远�
 
 ## 6. 验证
 
-自动化测试是 `transform_tests`：`tests/transform_main.cpp` + `tests/transform_tests.cpp`，链接 `showroom_core`。实际运行 49 项 `[PASS]`、0 项 `[FAIL]`，`ALL PASSED (0 failure(s))`，退出码 0。覆盖 6 组：模型平移与组合顺序、眼点/相机平面的 `w=0`、负 `w`、近远平面深度、同视线远近的透视除法、近平面之前/横向越界仍不裁不夹、非正方形 `aspect=2` 四角、世界 `+Y` 朝上。
+自动化测试是 `transform_tests`：`tests/transform/transform_main.cpp` + `tests/transform/transform_tests.cpp`，链接 `showroom_core`。实际运行 49 项 `[PASS]`、0 项 `[FAIL]`，`ALL PASSED (0 failure(s))`，退出码 0。覆盖 6 组：模型平移与组合顺序、眼点/相机平面的 `w=0`、负 `w`、近远平面深度、同视线远近的透视除法、近平面之前/横向越界仍不裁不夹、非正方形 `aspect=2` 四角、世界 `+Y` 朝上。
 
 ```powershell
 Set-Location D:\PBL
