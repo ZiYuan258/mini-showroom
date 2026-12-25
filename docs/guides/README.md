@@ -2,7 +2,7 @@
 
 > 返回 [项目 README](../../README.md) ｜ 计划在 `D:\Vibe coding\computer graphic\pbl\plan\`
 
-这里放各模块的**接口使用说明**：只讲“怎么用、输入输出、约定、易错点”，不重复计划和开发日志。已完成的模块写实际接口；尚未实现的模块只在明确标注“设计稿（待实现）”时放接口草案。
+这里放各模块的**接口使用说明**：只讲“怎么用、输入输出、约定、易错点”，不重复计划和开发日志。每完成一个模块，补一份对应文件。
 
 ## 文档列表
 
@@ -15,9 +15,8 @@
 | M5 OBJ/MTL | 课程内容 | [M5-mesh-api.md](M5-mesh-api.md) | `Mesh::load`、`Face`/`Vertex`/`Material`、多材质与贴图路径 |
 | M6 场景数据 | 课程 + 工程 | [M6-scene-api.md](M6-scene-api.md) | `Camera`、`Light`、`MeshInstance`、`Scene`（已实现，39 项测试） |
 | M7 变换链 | 课程内容 | [M7-transform-api.md](M7-transform-api.md) | `modelViewProjection`、`projectVertex`、`ScreenVertex`（已实现，49 项测试） |
-| M8 视景体裁剪 | 课程内容（设计稿） | [M8-clip-api.md](M8-clip-api.md) | `clipTriangle`、`clippedPolygonToTriangles`、`ClipVertex`（接口草案，**待实现**） |
 
-> M6、M7 已实现并核对签名；M8 裁剪先放计划与接口设计稿，源码与测试尚未实现。后续 M10 光栅化、M13 光照、M15 阴影等，做到时各补一份。
+> M6、M7 已实现并核对签名；后续 M8 裁剪、M10 光栅化、M13 光照、M15 阴影等，做到时各补一份。
 
 ## 怎么用这些文档
 
