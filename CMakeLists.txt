@@ -17,6 +17,7 @@ add_library(showroom_core STATIC
     src/geometry/Mesh.cpp
     src/scene/Scene.cpp
     src/raster/Transform.cpp
+    src/raster/Clip.cpp
 )
 target_include_directories(showroom_core PUBLIC src)
 target_link_libraries(showroom_core PUBLIC stb_image)
@@ -45,6 +46,9 @@ target_link_libraries(scene_tests PRIVATE showroom_core)
 add_executable(transform_tests tests/transform_main.cpp tests/transform_tests.cpp)
 target_link_libraries(transform_tests PRIVATE showroom_core)
 
+add_executable(clip_tests tests/clip_main.cpp tests/clip_tests.cpp)
+target_link_libraries(clip_tests PRIVATE showroom_core)
+
 if(MSVC)
     target_compile_options(showroom_core PRIVATE /W4 /utf-8)
     target_compile_options(showroom PRIVATE /W4 /utf-8)
@@ -54,6 +58,7 @@ if(MSVC)
     target_compile_options(mesh_tests PRIVATE /W4 /utf-8)
     target_compile_options(scene_tests PRIVATE /W4 /utf-8)
     target_compile_options(transform_tests PRIVATE /W4 /utf-8)
+    target_compile_options(clip_tests PRIVATE /W4 /utf-8)
 else()
     target_compile_options(showroom_core PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(showroom PRIVATE -Wall -Wextra -Wpedantic)
@@ -63,4 +68,5 @@ else()
     target_compile_options(mesh_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(scene_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(transform_tests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(clip_tests PRIVATE -Wall -Wextra -Wpedantic)
 endif()

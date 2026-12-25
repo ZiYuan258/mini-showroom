@@ -1,9 +1,11 @@
 #include <cstdio>
+#include "console_utf8.h"
 
 int runSceneTests();
 
 int main()
 {
+    enableUtf8Console();
     std::printf("scene_tests\n");
 
     const int failures = runSceneTests();
@@ -16,4 +18,3 @@ int main()
     std::printf("FAILED (%d failure(s))\n", failures);
     return 1;
 }
-

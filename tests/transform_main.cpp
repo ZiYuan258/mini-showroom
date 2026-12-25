@@ -1,9 +1,11 @@
 #include <cstdio>
+#include "console_utf8.h"
 
 int runTransformTests();
 
 int main()
 {
+    enableUtf8Console();
     std::printf("transform_tests\n");
 
     const int failures = runTransformTests();
