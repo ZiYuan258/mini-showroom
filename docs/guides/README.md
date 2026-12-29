@@ -18,8 +18,9 @@
 | M8 视景体裁剪 | 课程内容 | [M8-clip-api.md](M8-clip-api.md) | `halfSpaceDistance`、`clipTriangle`、`projectPolygon`、`ClipVertex`（已实现，94 项测试） |
 | M9 背面剔除 | 课程内容 | [M9-backface-api.md](M9-backface-api.md) | `signedArea2d`、`classifyTriangle`、`isCulled`、`cullTriangles`、`CullMode`（已实现，61 项测试） |
 | M10 三角形光栅化 | 课程内容 | [M10-rasterization-api.md](M10-rasterization-api.md) | `barycentricCoordinates`、`rasterizeTriangle`、`Fragment`、像素中心与左上规则、透视校正（已实现，34 项测试） |
+| M11 Z-Buffer | 课程内容 | [M11-zbuffer-api.md](M11-zbuffer-api.md) | `Fragment` 接入 `depthTestAndWrite`、逐像素深度、顺序无关、等深先到（已实现，30 项测试） |
 
-> M6–M10 已实现并核对签名；后续 M11 Z-Buffer、M13 光照、M15 阴影等，做到时各补一份。测试源码按模块放在 `tests/<模块>/`，布局见 [tests/README.md](../../tests/README.md)。
+> M6–M11 已实现并核对签名；后续 M12 纹理、M13 光照、M15 阴影等，做到时各补一份。测试源码按模块放在 `tests/<模块>/`，布局见 [tests/README.md](../../tests/README.md)。
 
 ## 怎么用这些文档
 

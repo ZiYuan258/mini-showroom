@@ -1,15 +1,12 @@
 #include "app/Viewport.h"
 #include "core/framebuffer/Framebuffer.h"
-#include "raster/Backface.h"
 #include "raster/Raster.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <vector>
 
 namespace
 {
@@ -22,6 +19,43 @@ namespace
         };
         return Color32{channel(c.x), channel(c.y), channel(c.z), 255};
     }
+
+    ScreenTriangle makeTriangle(Vec2 a, Vec2 b, Vec2 c, float z, Vec3 color)
+    {
+        ScreenTriangle triangle;
+        const Vec2 points[3] = {a, b, c};
+        for (int i = 0; i < 3; ++i)
+        {
+            triangle.vertices[i].screen = points[i];
+            triangle.vertices[i].ndc = {0.0F, 0.0F, z};
+            triangle.vertices[i].status = ProjectionStatus::Projected;
+            triangle.attributes[i].clip.w = 1.0F;
+            triangle.attributes[i].color = color;
+        }
+        return triangle;
+    }
+
+    struct DrawStats
+    {
+        std::size_t fragments = 0;
+        std::size_t writes = 0;
+    };
+
+    DrawStats drawTriangle(const ScreenTriangle &triangle, Framebuffer &framebuffer)
+    {
+        DrawStats stats;
+        stats.fragments = rasterizeTriangle(triangle, framebuffer.width(), framebuffer.height(),
+                                            [&](const Fragment &fragment)
+                                            {
+                                                if (framebuffer.depthTestAndWrite(
+                                                        fragment.x, fragment.y, fragment.depth,
+                                                        toColor32(fragment.color)))
+                                                {
+                                                    ++stats.writes;
+                                                }
+                                            });
+        return stats;
+    }
 } // namespace
 
 int main()
@@ -29,73 +63,34 @@ int main()
     const int width = 960;
     const int height = 540;
 
-    Scene scene;
-    scene.camera.eye = {0.0F, 0.0F, 3.0F};
-    scene.camera.target = {0.0F, 0.0F, 0.0F};
-    scene.camera.up = {0.0F, 1.0F, 0.0F};
-    scene.camera.fovYRadians = 0.7853981634F; // 45 度
-    scene.camera.nearZ = 0.1F;
-    scene.camera.farZ = 100.0F;
-    scene.camera.setAspectFromSize(width, height);
-
-    MeshInstance instance;
-    instance.name = "m10-raster-triangle";
-
-    // 世界坐标：x 向右、y 向上、相机在 +Z。A 左下 -> B 右下 -> C 上，是正面。
-    // 三点 z 不同，所以 w 分别是 3.8、5.2、3.6，颜色测试透视校正。
-    const std::array<Vec3, 3> local = {
-        Vec3{-0.90F, -0.75F, -0.80F},
-        Vec3{1.10F, -0.75F, -2.20F},
-        Vec3{0.00F, 0.95F, -0.60F},
-    };
-    const std::array<Vec3, 3> colors = {
-        Vec3{1.0F, 0.15F, 0.10F},
-        Vec3{0.10F, 1.0F, 0.20F},
-        Vec3{0.12F, 0.28F, 1.0F},
-    };
-
-    const Mat4 mvp = modelViewProjection(scene, instance);
-    ClipTriangle clipInput;
-    for (std::size_t i = 0; i < 3; ++i)
-    {
-        const Vec3 p = local[i];
-        ClipVertex &v = clipInput.vertices[i];
-        v.clip = transform(mvp, Vec4{p.x, p.y, p.z, 1.0F});
-        const Vec4 world = transformPoint(instance.transform, p);
-        v.worldPosition = {world.x, world.y, world.z};
-        v.color = colors[i];
-
-        const ScreenVertex projected = projectVertex(mvp, p, width, height);
-        std::printf("vertex %zu: w=%.3f screen=(%.2f, %.2f)\n", i, v.clip.w,
-                    static_cast<double>(projected.screen.x),
-                    static_cast<double>(projected.screen.y));
-    }
-
-    const ClippedPolygon clipped = clipTriangle(clipInput);
-    const std::vector<ScreenTriangle> screen = projectPolygon(clipped, width, height);
-    std::vector<ScreenTriangle> visible = cullTriangles(screen, CullMode::Back, true);
-    std::printf("M10 rasterization: kept %zu of %zu M8 triangles\n", visible.size(), screen.size());
-    if (visible.empty())
-    {
-        std::fprintf(stderr, "M10 debug triangle: no front-facing triangles after clipping/culling\n");
-        return 1;
-    }
-
     Framebuffer framebuffer(width, height);
     framebuffer.clear(Color32{10, 12, 16, 255});
 
-    std::size_t total = 0;
-    for (const ScreenTriangle &tri : visible)
+    // 大三角形 z=0.70，小三角形 z=0.30。故意先画近的，再画远的：
+    // 小三角形仍在重叠处保留，说明后画的大三角形被逐像素深度测试拒绝。
+    const ScreenTriangle nearTriangle = makeTriangle({360.0F, 220.0F}, {600.0F, 220.0F},
+                                                     {480.0F, 430.0F}, 0.30F, {1.0F, 0.35F, 0.08F});
+    const ScreenTriangle farTriangle = makeTriangle({250.0F, 110.0F}, {710.0F, 110.0F},
+                                                    {480.0F, 450.0F}, 0.70F, {0.08F, 0.75F, 0.35F});
+
+    std::printf("M11 draw order: near (z=0.30) then far (z=0.70)\n");
+    const DrawStats nearStats = drawTriangle(nearTriangle, framebuffer);
+    const DrawStats farStats = drawTriangle(farTriangle, framebuffer);
+    const std::size_t totalFragments = nearStats.fragments + farStats.fragments;
+    const std::size_t totalWrites = nearStats.writes + farStats.writes;
+
+    std::printf("M11 near: fragments=%zu writes=%zu\n", nearStats.fragments, nearStats.writes);
+    std::printf("M11 far: fragments=%zu writes=%zu\n", farStats.fragments, farStats.writes);
+    std::printf("M11 total: fragments=%zu writes=%zu rejected=%zu\n", totalFragments, totalWrites,
+                totalFragments - totalWrites);
+    if (nearStats.writes == 0 || farStats.writes == 0)
     {
-        total += rasterizeTriangle(tri, width, height, [&](const Fragment &f)
-                                   {
-            // M10 只填颜色，不调用 depthTestAndWrite；遮挡由 M11 做。
-            framebuffer.setPixel(f.x, f.y, toColor32(f.color)); });
+        std::fprintf(stderr, "M11: one triangle wrote no pixels; depth test or geometry is wrong\n");
+        return 1;
     }
-    std::printf("M10 fragments written: %zu\n", total);
     std::fflush(stdout);
 
-    Viewport viewport(width, height, "Mini 3D Showroom - M10 - Rasterization");
+    Viewport viewport(width, height, "Mini 3D Showroom - M11 - Z-Buffer");
     viewport.run(framebuffer);
     return 0;
 }
