@@ -19,6 +19,7 @@ add_library(showroom_core STATIC
     src/raster/Transform.cpp
     src/raster/Clip.cpp
     src/raster/Backface.cpp
+    src/raster/Raster.cpp
 )
 target_include_directories(showroom_core PUBLIC src)
 target_link_libraries(showroom_core PUBLIC stb_image)
@@ -57,6 +58,10 @@ add_executable(winding_tests tests/winding/winding_main.cpp tests/winding/windin
 target_link_libraries(winding_tests PRIVATE showroom_core)
 target_include_directories(winding_tests PRIVATE tests/common)
 
+add_executable(raster_tests tests/raster/raster_main.cpp tests/raster/raster_tests.cpp)
+target_link_libraries(raster_tests PRIVATE showroom_core)
+target_include_directories(raster_tests PRIVATE tests/common)
+
 if(MSVC)
     target_compile_options(showroom_core PRIVATE /W4 /utf-8)
     target_compile_options(showroom PRIVATE /W4 /utf-8)
@@ -68,6 +73,7 @@ if(MSVC)
     target_compile_options(transform_tests PRIVATE /W4 /utf-8)
     target_compile_options(clip_tests PRIVATE /W4 /utf-8)
     target_compile_options(winding_tests PRIVATE /W4 /utf-8)
+    target_compile_options(raster_tests PRIVATE /W4 /utf-8)
 else()
     target_compile_options(showroom_core PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(showroom PRIVATE -Wall -Wextra -Wpedantic)
@@ -79,4 +85,5 @@ else()
     target_compile_options(transform_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(clip_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(winding_tests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(raster_tests PRIVATE -Wall -Wextra -Wpedantic)
 endif()

@@ -6,15 +6,15 @@
 
 > **当前状态**
 >
-> Phase 0/1 已完成；M1 数学、M2 图像/纹理工具、M3 帧缓冲、M4 窗口显示、M5 OBJ/MTL 读取、M6 场景数据、M7 变换链、M8 视景体裁剪、M9 背面剔除已完成。`unit_tests` 13 项、`image_tests` 19 项、`framebuffer_tests` 32 项、`mesh_tests` 51 项、`scene_tests` 39 项、`transform_tests` 49 项、`clip_tests` 94 项、`winding_tests` 61 项，共 358 项全部通过。freeglut 窗口和 9 件文物素材已经就绪，M9 屏幕绕序线框调试图已接入，尚未接入展厅模型填充、着色与渲染。
+> Phase 0/1 已完成；M1 数学、M2 图像/纹理工具、M3 帧缓冲、M4 窗口显示、M5 OBJ/MTL 读取、M6 场景数据、M7 变换链、M8 视景体裁剪、M9 背面剔除、M10 三角形光栅化已完成。`unit_tests` 13 项、`image_tests` 19 项、`framebuffer_tests` 32 项、`mesh_tests` 51 项、`scene_tests` 39 项、`transform_tests` 49 项、`clip_tests` 94 项、`winding_tests` 61 项、`raster_tests` 34 项，共 392 项全部通过。freeglut 窗口和 9 件文物素材已经就绪，M10 透视校正填充调试图已接入，尚未接入展厅模型填充、着色与渲染。
 >
-> 现在运行程序会打开一个 960×540 的窗口，标题 `Mini 3D Showroom - M9 - Backface Culling`，深蓝黑背景上显示 **屏幕绕序筛选后的线框调试图**：左侧视觉逆时针的三角形面积为负、判为正面，由正式 `cullTriangles` 保留并用亮绿色线框和三个金黄顶点标记画出；右侧视觉顺时针的镜像三角形面积为正、判为背面，已从保留集合中剔除，仅用暗红色参考轮廓标明对照；中下方三个共线点面积为 0、判为退化，默认剔除，仅画灰色 × 标记。运行后按 `Esc` 或关闭窗口按钮退出。
+> 现在运行程序会打开一个 960×540 的窗口，标题 `Mini 3D Showroom - M10 - Rasterization`，深蓝黑背景上显示 **一枚透视校正的填充三角形**：顶部为蓝色、左下为红色、右下为绿色，颜色由三个顶点按透视权重插值，边缘是像素中心的硬边，没有线框或顶点标记。这个演示只把 `Fragment::color` 写进颜色缓冲，不做 Z-Buffer 遮挡；运行后按 `Esc` 或关闭窗口按钮退出。
 >
-> M8 在齐次裁剪空间用六平面 Sutherland–Hodgman 切边，交点同时插值 `clip` 和属性（世界位置、颜色、UV、法向），再由 `projectPolygon` 用 M7 的同一除法与视口映射得到屏幕三角形。M9 接收这些 `ScreenTriangle`，以屏幕 `x` 向右、`y` 向下的两倍有向面积区分 `Front`（负）/ `Back`（正）/ `Degenerate`（零），支持 `Back/Front/None` 与是否剔除退化，并按原顺序返回合格三角形副本及统计。当前演示只画线段和顶点标记，不做三角形像素填充、Z-Buffer 遮挡或深度测试。
+> M8 在齐次裁剪空间用六平面 Sutherland–Hodgman 切边，交点同时插值 `clip` 和属性（世界位置、颜色、UV、法向），再由 `projectPolygon` 用 M7 的同一除法与视口映射得到屏幕三角形。M9 以屏幕 `x` 向右、`y` 向下的两倍有向面积区分 `Front`（负）/ `Back`（正）/ `Degenerate`（零），支持 `Back/Front/None` 与是否剔除退化。M10 接收 M9 保留的 `ScreenTriangle`，按像素中心覆盖、左上规则去重、屏幕重心坐标和 `1/w` 透视校正，生成带深度、世界位置、颜色、UV、法向的 `Fragment`；本层不裁剪、不剔除背面、不写帧缓冲、不比较深度。
 >
-> `src/core/math/` 提供 `Vec2/Vec3/Vec4/Mat4`、点/方向/通用齐次变换、列主序矩阵、平移/缩放/旋转、透视投影和 `lookAt`；`src/core/image/` 提供 JPG/PNG 解码与最近邻纹理采样；`src/core/framebuffer/` 提供颜色缓冲 + 深度缓冲（Z-Buffer 深度测试，`z_ndc` 越小越近，初值 2.0）；`src/geometry/` 提供 OBJ/MTL 读取（三张表 + 面表、四种 `f` 写法、`usemtl` 多材质）；`src/scene/` 提供相机、灯光、物体实例和场景容器；`src/raster/` 提供 M7 的模型/视图/投影与屏幕映射、M8 的六平面裁剪、属性插值与扇形投影，以及 M9 的屏幕绕序背面剔除和统计；`src/app/` 提供 `Viewport`（freeglut 窗口、键鼠事件、把 `Framebuffer` 显示到窗口）。测试命令见“构建与运行 → 测试”；下一步是 M10 光栅化。
+> `src/core/math/` 提供 `Vec2/Vec3/Vec4/Mat4`、点/方向/通用齐次变换、列主序矩阵、平移/缩放/旋转、透视投影和 `lookAt`；`src/core/image/` 提供 JPG/PNG 解码与最近邻纹理采样；`src/core/framebuffer/` 提供颜色缓冲 + 深度缓冲（Z-Buffer 深度测试，`z_ndc` 越小越近，初值 2.0）；`src/geometry/` 提供 OBJ/MTL 读取（三张表 + 面表、四种 `f` 写法、`usemtl` 多材质）；`src/scene/` 提供相机、灯光、物体实例和场景容器；`src/raster/` 提供 M7 的模型/视图/投影与屏幕映射、M8 的六平面裁剪、属性插值与扇形投影、M9 的屏幕绕序背面剔除和统计，以及 M10 的像素覆盖与透视校正插值；`src/app/` 提供 `Viewport`（freeglut 窗口、键鼠事件、把 `Framebuffer` 显示到窗口）。测试命令见“构建与运行 → 测试”；下一步是 M11 Z-Buffer 深度消隐。
 >
-> 场景素材（9 件带自带基色贴图的历史文物风格 OBJ，其中油灯含玻璃/火焰透明材质；另有 2 张 CC0 场景纹理）已下载、转换、预览校验，见 [assets/README.md](assets/README.md)。纹理解码、帧缓冲、窗口显示与 OBJ/MTL 读取已接入；三角形光栅化、渲染管线、场景配置和实验尚未实现。
+> 场景素材（9 件带自带基色贴图的历史文物风格 OBJ，其中油灯含玻璃/火焰透明材质；另有 2 张 CC0 场景纹理）已下载、转换、预览校验，见 [assets/README.md](assets/README.md)。纹理解码、帧缓冲、窗口显示、OBJ/MTL 读取与三角形光栅化已接入；Z-Buffer 遮挡、纹理着色、场景配置和实验尚未实现。
 
 ## 项目目标
 
@@ -59,6 +59,7 @@
 | M7 变换链 | [M7-transform-api.md](docs/guides/M7-transform-api.md) |
 | M8 视景体裁剪 | [M8-clip-api.md](docs/guides/M8-clip-api.md) |
 | M9 背面剔除 | [M9-backface-api.md](docs/guides/M9-backface-api.md) |
+| M10 三角形光栅化 | [M10-rasterization-api.md](docs/guides/M10-rasterization-api.md) |
 
 ## 计划实现的功能
 
@@ -125,18 +126,19 @@ PBL/
 ├── docs/                     # 开发日志与交付文档
 │   ├── DEVLOG.md             # 开发日志索引（每条记录在 devlog/ 下）
 │   ├── devlog/               # 逐条开发记录：YYYY-MM-DD-NN.md
-│   ├── guides/               # 模块接口说明：README 索引 + M1–M9 实际接口
+│   ├── guides/               # 模块接口说明：README 索引 + M1–M10 实际接口
 │   └── images/
 │       ├── showroom-topview-plan.png    # 场景俯视规划图（程序绘制）
 │       ├── m7-wireframe.png  # M7 线框三角形验收截图
 │       ├── m8-clip-wireframe.png         # M8 近平面裁剪线框截图
-│       └── m9-winding-wireframe.png      # M9 屏幕绕序背面剔除线框截图
+│       ├── m9-winding-wireframe.png      # M9 屏幕绕序背面剔除线框截图
+│       └── m10-raster-triangle.png       # M10 透视校正填充三角形截图
 ├── experiments/
 │   ├── exp1_clip/            # 实验 1：近裁剪与纹理
 │   ├── exp2_shadow/          # 实验 2：阴影可见性
 │   └── exp3_indirect/        # 实验 3：一次间接光
 ├── src/
-│   ├── main.cpp              # 程序入口：M9 屏幕绕序背面剔除线框调试显示
+│   ├── main.cpp              # 程序入口：M10 透视校正填充三角形调试显示
 │   ├── app/
 │   │   └── Viewport.h/.cpp   # freeglut 窗口、键鼠、CPU 帧缓冲 → 窗口像素（已完成）
 │   ├── core/
@@ -145,7 +147,7 @@ PBL/
 │   │   └── framebuffer/      # 颜色缓冲 + 深度缓冲 / Z-Buffer 深度测试（已完成）
 │   ├── geometry/             # Mesh、OBJ/MTL 读取（已完成）；曲线、自由曲面（规划）
 │   ├── scene/                # 相机、灯光、物体实例、场景状态（已完成）
-│   ├── raster/               # M7 变换、M8 裁剪、M9 背面剔除已完成；光栅化、深度、纹理、光照、阴影（规划）
+│   ├── raster/               # M7 变换、M8 裁剪、M9 背面剔除、M10 光栅化已完成；深度、纹理、光照、阴影（规划）
 │   ├── raytrace/             # 射线求交、直接光照、一次间接光（规划）
 │   ├── nav/                  # 漫游控制、参观路线、二维导航图（规划）
 │   └── experiment/           # 对照实验的控制与记录钩子（规划）
@@ -158,7 +160,8 @@ PBL/
 │   ├── scene/                # M6 场景数据
 │   ├── transform/            # M7 变换链
 │   ├── clip/                 # M8 视景体裁剪
-│   └── winding/              # M9 背面剔除
+│   ├── winding/              # M9 背面剔除
+│   └── raster/               # M10 三角形光栅化
 ├── third_party/
 │   ├── CMakeLists.txt        # 第三方库接入配置
 │   ├── freeglut/             # freeglut 3.8.0 源码与许可证
@@ -172,7 +175,7 @@ PBL/
 └── .gitignore
 ```
 
-`src/raster/` 目前已有 M7 的 `Transform.*`、M8 的 `Clip.*` 和 M9 的 `Backface.*`；`src/` 下除已完成模块之外的目录和 `assets/scenes/` 目前是空的（规划中），Git 不跟踪空目录；等对应文件加入后会自动进入版本库。测试入口已按模块整理到 `tests/<模块>/`，目录对应关系与新增测试的放置规则见 [tests/README.md](tests/README.md)。
+`src/raster/` 目前已有 M7 的 `Transform.*`、M8 的 `Clip.*`、M9 的 `Backface.*` 和 M10 的 `Raster.*`；`src/` 下除已完成模块之外的目录和 `assets/scenes/` 目前是空的（规划中），Git 不跟踪空目录；等对应文件加入后会自动进入版本库。测试入口已按模块整理到 `tests/<模块>/`，目录对应关系与新增测试的放置规则见 [tests/README.md](tests/README.md)。
 
 ## 环境要求
 
@@ -233,7 +236,7 @@ cmake --preset release
 cmake --build --preset release
 ```
 
-运行后打开一个 960×540 的窗口，标题 `Mini 3D Showroom - M9 - Backface Culling`，显示屏幕绕序筛选后的线框调试图（见上方当前状态）；按 `Esc` 或点窗口关闭按钮退出。
+运行后打开一个 960×540 的窗口，标题 `Mini 3D Showroom - M10 - Rasterization`，显示透视校正的填充三角形（见上方当前状态）；按 `Esc` 或点窗口关闭按钮退出。
 
 ### 测试
 
@@ -262,6 +265,9 @@ cmake --build --preset release
 # M9 背面剔除（61 项）
 .\build\debug\winding_tests.exe
 
+# M10 三角形光栅化（34 项）
+.\build\debug\raster_tests.exe
+
 # Linux / macOS
 ./build/debug/unit_tests
 ./build/debug/image_tests
@@ -271,6 +277,7 @@ cmake --build --preset release
 ./build/debug/transform_tests
 ./build/debug/clip_tests
 ./build/debug/winding_tests
+./build/debug/raster_tests
 ```
 
 `unit_tests` 覆盖 `Vec3` 的点积/叉积/长度/归一化、平移对点与方向的不同作用、绕 Y 轴旋转、透视投影的 `w = -z` 与深度映射、`lookAt` 的相机前方，以及矩阵乘法顺序；不依赖窗口和素材文件。
@@ -289,7 +296,9 @@ cmake --build --preset release
 
 `winding_tests` 覆盖屏幕 `y` 向下约定下的有向面积符号、平移/循环换位/交换两顶点/均匀缩放的符号与数值规则、面积为零及非有限数的退化判定、`Front/Back/None` 与 `cullDegenerate` 的剔除真值表、统计重载与统计复位、输入顺序和 `attributes` 副本保留、`NonPositiveW` 与屏幕坐标有限性检查、非法输入不计入三类有效面，以及 M7 变换加 M8 近平面裁剪后的真实绕序（61 项）；不依赖窗口和素材文件。
 
-窗口显示没有自动截图测试：M7 的实际验收图为 ![M7 线框三角形](docs/images/m7-wireframe.png)；M8 的近平面裁剪线框为 ![M8 裁剪线框](docs/images/m8-clip-wireframe.png)；M9 的正面保留、背面参考轮廓与退化点标记为 ![M9 屏幕绕序线框](docs/images/m9-winding-wireframe.png)。M9 验收时通过桌面操作验证了 `Esc` 和窗口关闭按钮都能关闭窗口，未读取进程退出码。
+`raster_tests` 覆盖屏幕重心坐标（内部/顶点/边/外部/零面积）、4×4 像素中心覆盖与左上规则去重、反转绕序覆盖同一组像素、透视校正颜色/世界位置/UV/法向、线性 `ndc.z` 深度、可选属性齐备条件、非法输入拒绝，以及行优先片元顺序（34 项）；不依赖窗口和素材文件。
+
+窗口显示没有自动截图测试：M7 的实际验收图为 ![M7 线框三角形](docs/images/m7-wireframe.png)；M8 的近平面裁剪线框为 ![M8 裁剪线框](docs/images/m8-clip-wireframe.png)；M9 的正面保留、背面参考轮廓与退化点标记为 ![M9 屏幕绕序线框](docs/images/m9-winding-wireframe.png)；M10 的透视校正填充三角形为 ![M10 填充三角形](docs/images/m10-raster-triangle.png)。M10 验收实际运行 `showroom.exe`，控制台保留 1 个 M8 三角形并写出 41263 个片元；通过桌面操作验证 `Esc` 能关闭窗口，未读取进程退出码。
 
 如果重新配置时报缓存错误，删除 `build/debug`（被 `.gitignore` 忽略的构建目录）后重新执行 `cmake --preset debug`。
 
@@ -354,8 +363,8 @@ git diff --check
 
 - [x] Phase 0：目录、Git、CMake 和最小构建
 - [x] Phase 1：freeglut 窗口与博物馆素材（含自带贴图）已完成并预览校验
-- [x] Phase 2：M1 数学（13 项）、M2 图像/纹理（19 项）、M3 帧缓冲 / Z-Buffer（32 项）、M4 窗口显示、M5 OBJ/MTL 读取（51 项）、M6 场景数据（39 项）、M7 变换链（49 项）、M8 视景体裁剪（94 项）、M9 背面剔除（61 项）已完成
-- [ ] Phase 3：变换、投影、裁剪、背面剔除、光栅化、Z-Buffer
+- [x] Phase 2：M1 数学（13 项）、M2 图像/纹理（19 项）、M3 帧缓冲 / Z-Buffer（32 项）、M4 窗口显示、M5 OBJ/MTL 读取（51 项）、M6 场景数据（39 项）、M7 变换链（49 项）、M8 视景体裁剪（94 项）、M9 背面剔除（61 项）、M10 三角形光栅化（34 项）已完成
+- [ ] Phase 3：Z-Buffer 深度消隐
 - [ ] Phase 4：纹理、光照、Flat/Gouraud/Phong 着色
 - [ ] Phase 5：阴影深度图、可移动灯光和挡光物体
 - [ ] Phase 6：曲面生成、参观路线、二维导航图
