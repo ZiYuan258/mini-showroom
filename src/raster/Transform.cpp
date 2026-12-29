@@ -13,9 +13,9 @@ ScreenVertex projectVertex(const Mat4 &mvp, Vec3 localPosition,
 {
     ScreenVertex result;
     // 裁剪坐标
-    result.clip = transform(mvp, Vec4{localPosition.x, localPosition.y, localPosition.z, 1.0});
+    result.clip = transformPoint(mvp, localPosition);
 
-    // 守卫
+    // 守卫：排除W<=0的点
     if (!(result.clip.w > 0.0f))
     {
         result.status = ProjectionStatus::NonPositiveW;

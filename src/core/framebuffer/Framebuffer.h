@@ -14,10 +14,8 @@ struct Color32
 
 // 帧缓冲：颜色缓冲 + 深度缓冲，两者同尺寸、同下标方式 index = y * width + x。
 //
-// 深度约定：存的是 NDC 深度 z_ndc ∈ [-1, 1]，小 = 近。
-// 因此"干净"的深度初值要比任何合法值都大，用 kClearDepth = +2。
-// 如果以后改用窗口深度 [0, 1]（远平面 = 1），只要把 clearDepth 传 1.0f
-// 并把比较方向保持"更小才通过"即可，接口不用改。
+// 深度约定：存的是 NDC 深度 z_ndc ∈ [-1, 1]，小 = 近。因此"干净"的深度初值要比任何合法值都大，用 kClearDepth = +2。
+// 如果以后改用窗口深度 [0, 1]（远平面 = 1），只要把 clearDepth 传 1.0f，并把比较方向保持"更小才通过"即可，接口不用改。
 class Framebuffer
 {
 public:
@@ -45,7 +43,8 @@ public:
     // 读取像素；越界返回黑色。
     Color32 pixel(int x, int y) const;
 
-    // 返回第 y 行首指针；越界返回 nullptr。给批量写出（如 M4 显示）用。
+    // 返回第 y 行首指针；越界返回 nullptr。
+    // 给批量写出（如 M4 显示）用。
     const Color32 *row(int y) const noexcept;
 
     // 深度访问：越界返回 nullptr。
@@ -56,10 +55,13 @@ public:
     // z 更小（更近）才通过；返回 true 表示写入了颜色和深度。
     bool depthTestAndWrite(int x, int y, float z, const Color32 &color);
 
+    // 只读访问颜色
     const std::vector<Color32> &colorBuffer() const noexcept { return m_color; }
+    // 只读访问深度
     const std::vector<float> &depthBuffer() const noexcept { return m_depth; }
 
 private:
+    // 计算下标 index = y * width + x
     std::size_t index(int x, int y) const noexcept;
 
     int m_width = 0;

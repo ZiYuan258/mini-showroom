@@ -7,10 +7,15 @@
 namespace
 {
 
+/**
+ * 将浮点数包装到0-1范围内
+ * @param value 输入的浮点数值
+ * @return 返回0-1范围内的值，保持原始值的小数部分
+ */
     float wrap01(float value)
     {
-        const float wrapped = value - std::floor(value);
-        return wrapped < 0.0f ? wrapped + 1.0f : wrapped;
+        const float wrapped = value - std::floor(value);  // 计算小数部分，通过减去整数部分实现
+        return wrapped < 0.0f ? wrapped + 1.0f : wrapped;  // 如果结果为负数，加1使其落在0-1范围内
     }
 
 } // namespace

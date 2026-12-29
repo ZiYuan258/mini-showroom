@@ -12,6 +12,8 @@
 class Viewport
 {
 public:
+    // 构造窗口
+    // title: 窗口标题
     Viewport(int width, int height, const std::string &title);
 
     // 把 CPU 帧缓冲显示到窗口；与帧缓冲尺寸不同时按最近邻拉伸铺满窗口。
@@ -19,18 +21,21 @@ public:
     void present(const Framebuffer &framebuffer);
 
     // 保存帧缓冲指针、注册 display 回调并进入 freeglut 主循环，直到按 Esc 或关闭窗口返回。
+    // 窗口重绘时，display 回调调用present()。
     void run(const Framebuffer &framebuffer);
 
     int width() const noexcept { return m_width; }
     int height() const noexcept { return m_height; }
 
 private:
+    // 在present()中调用，确保m_rgbaBottomUp有足够的空间来保存framebuffer中的像素
     void ensureDisplayBuffer(int width, int height);
 
     int m_width = 0;
     int m_height = 0;
-    bool m_shouldClose = false;
-    const Framebuffer *m_frame = nullptr;
+    bool m_shouldClose = false;           // 按下 Esc 或关闭窗口时设为 true
+    const Framebuffer *m_frame = nullptr; // 当前显示的帧缓冲
+    // OpenGL 窗口显示的 RGBA 字节，由 present()中调用ensureDisplayBuffer 设置
     int m_rgbaWidth = 0;
     int m_rgbaHeight = 0;
     // glDrawPixels 约定第 0 行是图像底部，而 Framebuffer 第 0 行是屏幕顶部，

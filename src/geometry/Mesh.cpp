@@ -11,30 +11,51 @@
 namespace
 {
 
+    /**
+     * 去除字符串两端的空白字符
+     * @param text 输入的需要处理的字符串
+     * @return 返回去除两端空白字符后的字符串
+     */
     std::string trim(const std::string &text)
     {
+        // 定义并初始化开始位置为0
         std::size_t begin = 0;
+        // 从字符串开头开始遍历，跳过所有空白字符
         while (begin < text.size() && std::isspace(static_cast<unsigned char>(text[begin])) != 0)
         {
             ++begin;
         }
+        // 定义结束位置为字符串长度
         std::size_t end = text.size();
+        // 从字符串末尾开始向前遍历，跳过所有空白字符
         while (end > begin && std::isspace(static_cast<unsigned char>(text[end - 1])) != 0)
         {
             --end;
         }
+        // 返回去除两端空白字符后的子字符串
         return text.substr(begin, end - begin);
     }
 
+    /**
+     * 将输入的字符串按空白字符分割成多个子字符串
+     * @param line 要分割的字符串
+     * @return 分割后的字符串向量
+     */
     std::vector<std::string> splitWhitespace(const std::string &line)
     {
+        // 使用字符串流处理输入字符串
         std::istringstream stream(line);
+        // 用于存储分割后的字符串向量
         std::vector<std::string> tokens;
+        // 临时存储每个分割出的字符串
         std::string token;
+        // 从字符串流中读取单词，直到流为空
         while (stream >> token)
         {
+            // 将分割出的单词添加到向量中
             tokens.push_back(token);
         }
+        // 返回分割后的字符串向量
         return tokens;
     }
 
@@ -64,6 +85,7 @@ namespace
         return false;
     }
 
+    // 一个角三个索引：v/vt/vn
     struct CornerRef
     {
         int v = 0;
@@ -103,6 +125,7 @@ namespace
         return corner.v != 0;
     }
 
+    // 加载mtl文件
     bool loadMtl(const std::filesystem::path &mtlPath, std::vector<Material> &materials, std::string *error)
     {
         std::ifstream file(mtlPath);

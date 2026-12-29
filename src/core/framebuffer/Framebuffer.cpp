@@ -88,6 +88,8 @@ bool Framebuffer::depthTestAndWrite(int x, int y, float z, const Color32 &color)
     {
         return false; // 越界，或 z 是 NaN
     }
+
+    // 深度越小则越近，写入
     const std::size_t i = index(x, y);
     if (z < m_depth[i])
     {
