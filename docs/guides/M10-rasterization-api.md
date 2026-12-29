@@ -2,7 +2,7 @@
 
 > 返回 [接口文档索引](README.md) ｜ 背景与实现笔记见教学工作区 `pbl/plan/modules/M10-rasterization.md`
 >
-> **状态：已实现（2026-12-29）。** 源码为 `src/render/Raster.h` / `Raster.cpp`，`Raster.cpp` 编入 `showroom_core`；`tests/raster/raster_main.cpp` + `tests/raster/raster_tests.cpp` 是 `raster_tests` 目标。实际运行 `raster_tests` **34 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；九套测试合计 392 项全过。`showroom.exe` 当前是 M10 填充三角形演示。**本层只把屏幕三角形变成像素片元；不裁剪、不剔除背面、不写 `Framebuffer`、不比较深度。** 深度消隐留给 M11。
+> **状态：已实现（2026-12-29）。** 源码为 `src/render/Raster.h` / `Raster.cpp`，`Raster.cpp` 编入 `showroom_core`；`tests/raster/raster_main.cpp` + `tests/raster/raster_tests.cpp` 是 `raster_tests` 目标。实际运行 `raster_tests` **34 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；M10 验收时九套测试合计 392 项全过，当时的 `showroom.exe` 是填充三角形演示；当前版本已进入 M13，见 [M13 接口说明](M13-lighting-api.md)。**本层只把屏幕三角形变成像素片元；不裁剪、不剔除背面、不写 `Framebuffer`、不比较深度。** 深度消隐留给 M11。
 
 ## 1. 文件与类型
 

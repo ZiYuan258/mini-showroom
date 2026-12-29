@@ -20,6 +20,7 @@ add_library(showroom_core STATIC
     src/render/Clip.cpp
     src/render/Backface.cpp
     src/render/Raster.cpp
+    src/shading/Lighting.cpp
 )
 target_include_directories(showroom_core PUBLIC src)
 target_link_libraries(showroom_core PUBLIC stb_image)
@@ -72,6 +73,10 @@ add_executable(texture_raster_tests
 target_link_libraries(texture_raster_tests PRIVATE showroom_core)
 target_include_directories(texture_raster_tests PRIVATE tests/common)
 
+add_executable(lighting_tests tests/lighting/lighting_main.cpp tests/lighting/lighting_tests.cpp)
+target_link_libraries(lighting_tests PRIVATE showroom_core)
+target_include_directories(lighting_tests PRIVATE tests/common)
+
 if(MSVC)
     target_compile_options(showroom_core PRIVATE /W4 /utf-8)
     target_compile_options(showroom PRIVATE /W4 /utf-8)
@@ -86,6 +91,7 @@ if(MSVC)
     target_compile_options(raster_tests PRIVATE /W4 /utf-8)
     target_compile_options(depth_tests PRIVATE /W4 /utf-8)
     target_compile_options(texture_raster_tests PRIVATE /W4 /utf-8)
+    target_compile_options(lighting_tests PRIVATE /W4 /utf-8)
 else()
     target_compile_options(showroom_core PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(showroom PRIVATE -Wall -Wextra -Wpedantic)
@@ -100,4 +106,5 @@ else()
     target_compile_options(raster_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(depth_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(texture_raster_tests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(lighting_tests PRIVATE -Wall -Wextra -Wpedantic)
 endif()

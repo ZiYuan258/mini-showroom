@@ -2,7 +2,7 @@
 
 > 返回 [接口文档索引](README.md) ｜ 背景与实现笔记见教学工作区 `pbl/plan/modules/M11-zbuffer.md`
 >
-> **状态：已实现（2026-12-29）。** M3 的 `Framebuffer` 提供颜色/深度缓冲和 `depthTestAndWrite`，M10 的 `rasterizeTriangle` 提供 `Fragment`；M11 在 `src/main.cpp` 把两者接起来，并新增 `tests/depth/` 的 30 项集成测试。实际运行 `depth_tests` **30 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；十套测试合计 422 项全过。`showroom.exe` 当前是“先画近、后画远”的 Z-Buffer 演示。**本层不做透明混合、不排序三角形，也不重新实现深度缓冲。**
+> **状态：已实现（2026-12-29）。** M3 的 `Framebuffer` 提供颜色/深度缓冲和 `depthTestAndWrite`，M10 的 `rasterizeTriangle` 提供 `Fragment`；M11 在 `src/main.cpp` 把两者接起来，并新增 `tests/depth/` 的 30 项集成测试。实际运行 `depth_tests` **30 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；M11 验收时十套测试合计 422 项全过，当时的 `showroom.exe` 是“先画近、后画远”的 Z-Buffer 演示；当前版本已进入 M13，见 [M13 接口说明](M13-lighting-api.md)。**本层不做透明混合、不排序三角形，也不重新实现深度缓冲。**
 
 ## 1. 文件与角色
 

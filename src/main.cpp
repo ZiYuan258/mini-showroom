@@ -1,163 +1,186 @@
 #include "app/Viewport.h"
 #include "core/framebuffer/Framebuffer.h"
-#include "core/image/Image.h"
-#include "core/image/Texture.h"
+#include "render/Backface.h"
+#include "render/Clip.h"
+#include "shading/Lighting.h"
 #include "render/Raster.h"
+#include "scene/Scene.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <utility>
 #include <vector>
 
 namespace
 {
-    Color32 toColor32(const Texel &t)
+    constexpr float kPi = 3.14159265358979323846F;
+    constexpr int kWidth = 960;
+    constexpr int kHeight = 540;
+
+    enum class ShadingModel
     {
-        const auto channel = [](float v)
-        {
-            const float clamped = std::max(0.0F, std::min(1.0F, v));
-            return static_cast<std::uint8_t>(std::lround(clamped * 255.0F));
-        };
-        // M12 不做透明混合，颜色 alpha 固定为 255。
-        return Color32{channel(t.r), channel(t.g), channel(t.b), 255};
-    }
+        Flat,
+        Gouraud,
+        Phong
+    };
 
     Color32 toColor32(const Vec3 &c)
     {
-        return toColor32(Texel{c.x, c.y, c.z, 1.0F});
-    }
-
-    Image makeOrientationTexture()
-    {
-        std::vector<std::uint8_t> pixels;
-        pixels.reserve(8 * 8 * 3);
-        for (int y = 0; y < 8; ++y)
+        const auto channel = [](float v)
         {
-            for (int x = 0; x < 8; ++x)
-            {
-                const bool top = y < 4;
-                const bool left = x < 4;
-                if (top && left)
-                {
-                    pixels.push_back(220);
-                    pixels.push_back(40);
-                    pixels.push_back(40);
-                }
-                else if (top && !left)
-                {
-                    pixels.push_back(30);
-                    pixels.push_back(190);
-                    pixels.push_back(70);
-                }
-                else if (!top && left)
-                {
-                    pixels.push_back(40);
-                    pixels.push_back(70);
-                    pixels.push_back(220);
-                }
-                else
-                {
-                    pixels.push_back(230);
-                    pixels.push_back(200);
-                    pixels.push_back(40);
-                }
-            }
-        }
-        return Image::fromPixels(8, 8, 3, std::move(pixels));
+            return static_cast<std::uint8_t>(
+                std::lround(std::clamp(v, 0.0F, 1.0F) * 255.0F));
+        };
+        return {channel(c.x), channel(c.y), channel(c.z), 255};
     }
 
-    ScreenTriangle makeTriangle(Vec2 a, Vec2 b, Vec2 c, Vec2 ua, Vec2 ub, Vec2 uc,
-                                float wa, float wb, float wc, float z)
+    struct SphereVertex
     {
-        ScreenTriangle triangle;
-        const Vec2 points[3] = {a, b, c};
-        const Vec2 uvs[3] = {ua, ub, uc};
-        const float weights[3] = {wa, wb, wc};
-        for (int i = 0; i < 3; ++i)
-        {
-            triangle.vertices[i].screen = points[i];
-            triangle.vertices[i].ndc = {0.0F, 0.0F, z};
-            triangle.vertices[i].status = ProjectionStatus::Projected;
-            triangle.attributes[i].clip.w = weights[i];
-            triangle.attributes[i].texCoord = uvs[i];
-            triangle.attributes[i].hasTexCoord = true;
-            triangle.attributes[i].color = {1.0F, 1.0F, 1.0F};
-        }
-        return triangle;
-    }
-
-    struct DrawStats
-    {
-        std::size_t fragments = 0;
-        std::size_t writes = 0;
-        std::size_t samples = 0;
+        Vec3 position;
+        Vec3 normal;
     };
 
-    DrawStats drawTriangle(const ScreenTriangle &triangle, const Texture &texture,
-                           Framebuffer &framebuffer)
+    struct SphereMesh
     {
-        DrawStats stats;
-        stats.fragments = rasterizeTriangle(triangle, framebuffer.width(), framebuffer.height(),
-                                            [&](const Fragment &fragment)
-                                            {
-                                                Color32 color = toColor32(fragment.color);
-                                                if (fragment.hasTexCoord && texture.valid())
-                                                {
-                                                    const Texel texel = texture.sample(
-                                                        fragment.texCoord.x, fragment.texCoord.y);
-                                                    color = toColor32(texel);
-                                                    ++stats.samples;
-                                                }
-                                                if (framebuffer.depthTestAndWrite(
-                                                        fragment.x, fragment.y, fragment.depth, color))
-                                                {
-                                                    ++stats.writes;
-                                                }
-                                            });
-        return stats;
+        std::vector<SphereVertex> vertices;
+        std::vector<std::array<int, 3>> triangles;
+    };
+
+    SphereMesh makeSphere(const Vec3 &center, float radius, int rings, int segments)
+    {
+        SphereMesh mesh;
+        const int columns = segments + 1;
+        for (int i = 0; i <= rings; ++i)
+        {
+            const float theta = kPi * static_cast<float>(i) / static_cast<float>(rings);
+            const float sinTheta = std::sin(theta);
+            const float cosTheta = std::cos(theta);
+            for (int j = 0; j <= segments; ++j)
+            {
+                const float phi = 2.0F * kPi * static_cast<float>(j) / static_cast<float>(segments);
+                const Vec3 unit{sinTheta * std::cos(phi), cosTheta, sinTheta * std::sin(phi)};
+                mesh.vertices.push_back({center + unit * radius, unit});
+            }
+        }
+        for (int i = 0; i < rings; ++i)
+        {
+            for (int j = 0; j < segments; ++j)
+            {
+                const int a = i * columns + j;
+                const int b = (i + 1) * columns + j;
+                const int c = b + 1;
+                const int d = a + 1;
+                // 从上往下看，逆时针绕序朝外；反面交给 M9 剔除。
+                mesh.triangles.push_back({a, d, b});
+                mesh.triangles.push_back({d, c, b});
+            }
+        }
+        return mesh;
+    }
+
+    ClipVertex makeVertex(const Vec3 &position, const Vec3 &normal, const Vec3 &color,
+                          const Mat4 &viewProjection)
+    {
+        ClipVertex vertex;
+        vertex.clip = transform(viewProjection, Vec4{position.x, position.y, position.z, 1.0F});
+        vertex.worldPosition = position;
+        vertex.color = color;
+        vertex.normal = normal;
+        vertex.hasNormal = true;
+        return vertex;
+    }
+
+    void drawSphere(Framebuffer &framebuffer, const Scene &scene, const Vec3 &center,
+                    ShadingModel model)
+    {
+        const SphereMesh mesh = makeSphere(center, 1.0F, 12, 24);
+        const Vec3 diffuse{0.86F, 0.46F, 0.20F};
+        const Vec3 specular{1.0F, 1.0F, 1.0F};
+        const float shininess = 48.0F;
+        const Mat4 viewProjection = scene.camera.projectionMatrix() * scene.camera.viewMatrix();
+
+        for (const std::array<int, 3> &indices : mesh.triangles)
+        {
+            const SphereVertex &v0 = mesh.vertices[indices[0]];
+            const SphereVertex &v1 = mesh.vertices[indices[1]];
+            const SphereVertex &v2 = mesh.vertices[indices[2]];
+            Vec3 c0{1.0F, 1.0F, 1.0F};
+            Vec3 c1{1.0F, 1.0F, 1.0F};
+            Vec3 c2{1.0F, 1.0F, 1.0F};
+            if (model == ShadingModel::Flat)
+            {
+                c0 = shadeFlat(v0.position, v1.position, v2.position, diffuse, specular, shininess,
+                               scene);
+                c1 = c0;
+                c2 = c0;
+            }
+            else if (model == ShadingModel::Gouraud)
+            {
+                c0 = shadePoint(v0.position, v0.normal, diffuse, specular, shininess, scene);
+                c1 = shadePoint(v1.position, v1.normal, diffuse, specular, shininess, scene);
+                c2 = shadePoint(v2.position, v2.normal, diffuse, specular, shininess, scene);
+            }
+
+            ClipTriangle input;
+            input.vertices = {makeVertex(v0.position, v0.normal, c0, viewProjection),
+                              makeVertex(v1.position, v1.normal, c1, viewProjection),
+                              makeVertex(v2.position, v2.normal, c2, viewProjection)};
+            const ClippedPolygon clipped = clipTriangle(input);
+            if (clipped.rejected)
+            {
+                continue;
+            }
+            for (const ScreenTriangle &screen : projectPolygon(clipped, kWidth, kHeight))
+            {
+                const FaceSide side = classifyTriangle(screen.vertices[0].screen,
+                                                       screen.vertices[1].screen,
+                                                       screen.vertices[2].screen);
+                if (isCulled(side, CullMode::Back))
+                {
+                    continue;
+                }
+                rasterizeTriangle(
+                    screen, kWidth, kHeight,
+                    [&](const Fragment &fragment)
+                    {
+                        Vec3 lit = fragment.color;
+                        if (model == ShadingModel::Phong)
+                        {
+                            lit = shadePoint(fragment.worldPosition, normalize(fragment.normal),
+                                             diffuse, specular, shininess, scene);
+                        }
+                        framebuffer.depthTestAndWrite(fragment.x, fragment.y, fragment.depth,
+                                                      toColor32(lit));
+                    });
+            }
+        }
     }
 } // namespace
 
 int main()
 {
-    const int width = 960;
-    const int height = 540;
-    const Texture texture(makeOrientationTexture());
+    Scene scene;
+    scene.camera.eye = {0.0F, 0.0F, 6.0F};
+    scene.camera.target = {0.0F, 0.0F, 0.0F};
+    scene.ambient = {0.14F, 0.16F, 0.18F};
+    scene.background = {0.035F, 0.045F, 0.065F};
 
-    Framebuffer framebuffer(width, height);
-    framebuffer.clear(Color32{10, 12, 16, 255});
+    Light keyLight;
+    keyLight.position = {-4.0F, 5.0F, 6.0F};
+    keyLight.castsShadow = false;
+    scene.lights.push_back(keyLight);
 
-    // 下方宽（w=1，近），上方窄（w=4，远）；UV 最大值取 0.999，避免 repeat 绕回 0。
-    const Vec2 a{240.0F, 430.0F}, b{720.0F, 430.0F}, c{560.0F, 130.0F}, d{400.0F, 130.0F};
-    const ScreenTriangle first = makeTriangle(a, b, c, {0.0F, 0.0F}, {0.999F, 0.0F},
-                                              {0.999F, 0.999F}, 1.0F, 1.0F, 4.0F, 0.5F);
-    const ScreenTriangle second = makeTriangle(a, c, d, {0.0F, 0.0F}, {0.999F, 0.999F},
-                                               {0.0F, 0.999F}, 1.0F, 4.0F, 4.0F, 0.5F);
-
-    std::printf("M12 textured quad: 2 triangles, 8x8 texture, UV max 0.999\n");
-    const DrawStats firstStats = drawTriangle(first, texture, framebuffer);
-    const DrawStats secondStats = drawTriangle(second, texture, framebuffer);
-    const std::size_t totalFragments = firstStats.fragments + secondStats.fragments;
-    const std::size_t totalWrites = firstStats.writes + secondStats.writes;
-    const std::size_t totalSamples = firstStats.samples + secondStats.samples;
-
-    std::printf("M12 triangle 1: fragments=%zu writes=%zu samples=%zu\n", firstStats.fragments,
-                firstStats.writes, firstStats.samples);
-    std::printf("M12 triangle 2: fragments=%zu writes=%zu samples=%zu\n", secondStats.fragments,
-                secondStats.writes, secondStats.samples);
-    std::printf("M12 total: fragments=%zu writes=%zu samples=%zu\n", totalFragments, totalWrites,
-                totalSamples);
-    if (totalWrites == 0 || totalSamples == 0)
-    {
-        std::fprintf(stderr, "M12: no textured pixels were written\n");
-        return 1;
-    }
+    Framebuffer framebuffer(kWidth, kHeight);
+    framebuffer.clear(toColor32(scene.background));
+    drawSphere(framebuffer, scene, {-2.4F, 0.0F, 0.0F}, ShadingModel::Flat);
+    drawSphere(framebuffer, scene, {0.0F, 0.0F, 0.0F}, ShadingModel::Gouraud);
+    drawSphere(framebuffer, scene, {2.4F, 0.0F, 0.0F}, ShadingModel::Phong);
+    std::printf("M13: Flat / Gouraud / Phong spheres rendered\n");
     std::fflush(stdout);
 
-    Viewport viewport(width, height, "Mini 3D Showroom - M12 - Texture Sampling");
+    Viewport viewport(kWidth, kHeight, "Mini 3D Showroom - M13 - Lighting");
     viewport.run(framebuffer);
     return 0;
 }

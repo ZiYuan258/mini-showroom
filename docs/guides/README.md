@@ -20,8 +20,9 @@
 | M10 三角形光栅化 | 课程内容 | [M10-rasterization-api.md](M10-rasterization-api.md) | `barycentricCoordinates`、`rasterizeTriangle`、`Fragment`、像素中心与左上规则、透视校正（已实现，34 项测试） |
 | M11 Z-Buffer | 课程内容 | [M11-zbuffer-api.md](M11-zbuffer-api.md) | `Fragment` 接入 `depthTestAndWrite`、逐像素深度、顺序无关、等深先到（已实现，30 项测试） |
 | M12 纹理采样 | 课程内容 | [M12-texture-api.md](M12-texture-api.md) | `Texture::sample`、透视校正 `Fragment::texCoord`、v 方向、repeat、alpha 边界（已实现，24 项测试） |
+| M13 局部光照 | 课程内容 | [M13-lighting-api.md](M13-lighting-api.md) | `shadePoint`、`faceNormal`、`shadeFlat`、Flat/Gouraud/Phong、Blinn–Phong 高光（已实现，23 项测试） |
 
-> M6–M12 已实现并核对签名；后续 M13 光照、M15 阴影等，做到时各补一份。M7–M10 的阶段算法在 `src/render/`，跨阶段共享类型集中在 `src/render/PipelineTypes.h`；M13 计划把 `Lighting.*` 放到 `src/shading/`，当前尚未实现。测试源码按模块放在 `tests/<模块>/`，布局见 [tests/README.md](../../tests/README.md)。
+> M6–M13 已实现并核对签名；后续 M14 光源深度图、M15 阴影比较等，做到时各补一份。M7–M10 的阶段算法在 `src/render/`，跨阶段共享类型集中在 `src/render/PipelineTypes.h`；M13 的 `Lighting.*` 在独立的 `src/shading/`。M14/M15 阴影尚未实现。测试源码按模块放在 `tests/<模块>/`，布局见 [tests/README.md](../../tests/README.md)。
 
 ## 怎么用这些文档
 

@@ -2,7 +2,7 @@
 
 > 返回 [接口文档索引](README.md) ｜ 背景与实现笔记见教学工作区 `pbl/plan/modules/M09-backface-culling.md`
 >
-> **状态：已实现（2026-12-25）。** 源码为 `src/render/Backface.h` / `Backface.cpp`，`Backface.cpp` 编入 `showroom_core`；`tests/winding/winding_main.cpp` + `tests/winding/winding_tests.cpp` 是 `winding_tests` 目标。实际运行 `winding_tests` **61 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；八套测试合计 358 项全过。`showroom.exe` 当前是 M9 屏幕绕序调试图。**本层只判断三角形的正、背面并筛选；不填充像素，也不做 Z-Buffer、纹理或光照。**
+> **状态：已实现（2026-12-25）。** 源码为 `src/render/Backface.h` / `Backface.cpp`，`Backface.cpp` 编入 `showroom_core`；`tests/winding/winding_main.cpp` + `tests/winding/winding_tests.cpp` 是 `winding_tests` 目标。实际运行 `winding_tests` **61 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；M9 验收时八套测试合计 358 项全过，当时的 `showroom.exe` 是屏幕绕序调试图；当前版本已进入 M13，见 [M13 接口说明](M13-lighting-api.md)。**本层只判断三角形的正、背面并筛选；不填充像素，也不做 Z-Buffer、纹理或光照。**
 
 ## 1. 文件与类型
 
