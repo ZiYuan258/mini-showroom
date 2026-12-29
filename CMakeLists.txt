@@ -66,6 +66,12 @@ add_executable(depth_tests tests/depth/depth_main.cpp tests/depth/depth_tests.cp
 target_link_libraries(depth_tests PRIVATE showroom_core)
 target_include_directories(depth_tests PRIVATE tests/common)
 
+add_executable(texture_raster_tests
+    tests/texture_raster/texture_raster_main.cpp
+    tests/texture_raster/texture_raster_tests.cpp)
+target_link_libraries(texture_raster_tests PRIVATE showroom_core)
+target_include_directories(texture_raster_tests PRIVATE tests/common)
+
 if(MSVC)
     target_compile_options(showroom_core PRIVATE /W4 /utf-8)
     target_compile_options(showroom PRIVATE /W4 /utf-8)
@@ -79,6 +85,7 @@ if(MSVC)
     target_compile_options(winding_tests PRIVATE /W4 /utf-8)
     target_compile_options(raster_tests PRIVATE /W4 /utf-8)
     target_compile_options(depth_tests PRIVATE /W4 /utf-8)
+    target_compile_options(texture_raster_tests PRIVATE /W4 /utf-8)
 else()
     target_compile_options(showroom_core PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(showroom PRIVATE -Wall -Wextra -Wpedantic)
@@ -92,4 +99,5 @@ else()
     target_compile_options(winding_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(raster_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(depth_tests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(texture_raster_tests PRIVATE -Wall -Wextra -Wpedantic)
 endif()

@@ -14,6 +14,7 @@
 | `winding/` | M9 背面剔除 | `winding_tests` | 61 |
 | `raster/` | M10 三角形光栅化 | `raster_tests` | 34 |
 | `depth/` | M11 Z-Buffer 集成 | `depth_tests` | 30 |
+| `texture_raster/` | M12 纹理采样与 UV | `texture_raster_tests` | 24 |
 | `common/` | 共用的测试辅助代码 | — | `console_utf8.h` |
 
 - 每个测试目标由 `main` 入口和检查实现两个 `.cpp` 组成；M1 历史较短，仍合在 `math/unit_tests.cpp` 一个文件里，目标名也保留为 `unit_tests`。
@@ -33,9 +34,9 @@ Set-Location D:\PBL
 cmake --preset debug
 cmake --build --preset debug
 
-# 例：运行 M11 测试
-.\build\debug\depth_tests.exe
+# 例：运行 M12 测试
+.\build\debug\texture_raster_tests.exe
 echo $LASTEXITCODE
 ```
 
-各目标当前预期为 13 / 19 / 32 / 51 / 39 / 49 / 94 / 61 / 34 / 30 项 `[PASS]`，合计 422 项；最后一行 `ALL PASSED (0 failure(s))`，退出码 0。完整命令和回归说明见仓库根 [README](../README.md#测试)。
+各目标当前预期为 13 / 19 / 32 / 51 / 39 / 49 / 94 / 61 / 34 / 30 / 24 项 `[PASS]`，合计 446 项；最后一行 `ALL PASSED (0 failure(s))`，退出码 0。完整命令和回归说明见仓库根 [README](../README.md#测试)。
