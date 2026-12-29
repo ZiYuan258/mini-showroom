@@ -2,7 +2,7 @@
 
 > 返回 [模块接口文档索引](README.md) ｜ 实现步骤与参考代码见教学工作区的 `pbl\plan\modules\M07-transform.md`
 >
-> **状态（2026-12-24）：已实现，已核对源码签名。** `src/raster/Transform.h`、`Transform.cpp` 已加入 `showroom_core`；`transform_tests` 49 项通过。`showroom.exe` 显示 M7 线框等腰三角形调试图，不是 M8–M11 的裁剪、填充或深度。截图：[M7 线框验收图](../images/m7-wireframe.png)。
+> **状态（2026-12-24）：已实现，已核对源码签名。** `src/render/Transform.h`、`Transform.cpp` 已加入 `showroom_core`；`transform_tests` 49 项通过。`showroom.exe` 显示 M7 线框等腰三角形调试图，不是 M8–M11 的裁剪、填充或深度。截图：[M7 线框验收图](../images/m7-wireframe.png)。
 
 ---
 
@@ -10,7 +10,7 @@
 
 M7 是纯 CPU、窗口无关的**顶点坐标变换层**：输入 M6 的 `Scene`（含相机）与 `MeshInstance`（含模型矩阵），以及一个局部顶点；输出它在裁剪空间、NDC 和屏幕（视口像素范围）里的连续坐标，并报告透视除法是否可用。
 
-它只算“顶点落到屏幕哪里”，不填充三角形、不做裁剪/背面剔除/深度测试，不读写像素，也不接触 OpenGL。计划文件位于 `src/raster/Transform.h` 与 `Transform.cpp`，编入 `showroom_core`；屏幕显示仍由现有的临时调试入口 `src/main.cpp` → `Viewport` 完成。
+它只算“顶点落到屏幕哪里”，不填充三角形、不做裁剪/背面剔除/深度测试，不读写像素，也不接触 OpenGL。计划文件位于 `src/render/Transform.h` 与 `Transform.cpp`，编入 `showroom_core`；屏幕显示仍由现有的临时调试入口 `src/main.cpp` → `Viewport` 完成。
 
 ---
 
@@ -19,7 +19,7 @@ M7 是纯 CPU、窗口无关的**顶点坐标变换层**：输入 M6 的 `Scene`
 单点，使用便利重载：
 
 ```cpp
-#include "raster/Transform.h"
+#include "render/Transform.h"
 
 ScreenVertex v = projectVertex(scene, instance, {0.0F, 0.0F, 0.0F}, width, height);
 if (v.status == ProjectionStatus::Projected)
@@ -31,7 +31,7 @@ if (v.status == ProjectionStatus::Projected)
 一个实例的多个顶点先算一次矩阵，再逐点投影：
 
 ```cpp
-#include "raster/Transform.h"
+#include "render/Transform.h"
 
 const Mat4 mvp = modelViewProjection(scene, instance);
 for (const Vec3 &localPosition : localPositions)
@@ -54,6 +54,8 @@ for (const Vec3 &localPosition : localPositions)
 ## 3. 接口
 
 ### 3.1 类型
+
+`ProjectionStatus` 和 `ScreenVertex` 定义在共享头文件 `src/render/PipelineTypes.h`；`render/Transform.h` 包含它，所以下面的代码只需包含 `render/Transform.h` 就能直接使用。
 
 ```cpp
 enum class ProjectionStatus

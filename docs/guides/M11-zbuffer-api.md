@@ -9,7 +9,7 @@
 | 文件 | 角色 |
 |---|---|
 | `src/core/framebuffer/Framebuffer.h/.cpp` | M3：颜色缓冲 + 深度缓冲、`clear`、`depthTestAndWrite` |
-| `src/raster/Raster.h/.cpp` | M10：生成像素中心覆盖的 `Fragment`（含 `x/y/depth/color`） |
+| `src/render/Raster.h/.cpp` | M10：生成像素中心覆盖的 `Fragment`（含 `x/y/depth/color`） |
 | `tests/depth/depth_main.cpp`、`depth_tests.cpp` | M11：30 项端到端深度测试，直接调用正式光栅器和深度缓冲 |
 | `src/main.cpp` | M11 窗口演示：两个屏幕三角形，先画近的，再画远的 |
 | `docs/images/m11-zbuffer.png` | 实际窗口截图 |
@@ -18,7 +18,7 @@ M11 没有新增“第二个 Z-Buffer 类”。`depthTestAndWrite` 已经在 M3 
 
 ```cpp
 #include "core/framebuffer/Framebuffer.h"
-#include "raster/Raster.h"
+#include "render/Raster.h"
 ```
 
 本层是纯 CPU 代码，不调用 OpenGL/freeglut。窗口层仍然只负责把最终颜色缓冲显示出来。

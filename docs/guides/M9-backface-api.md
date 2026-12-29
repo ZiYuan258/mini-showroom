@@ -2,22 +2,22 @@
 
 > 返回 [接口文档索引](README.md) ｜ 背景与实现笔记见教学工作区 `pbl/plan/modules/M09-backface-culling.md`
 >
-> **状态：已实现（2026-12-25）。** 源码为 `src/raster/Backface.h` / `Backface.cpp`，`Backface.cpp` 编入 `showroom_core`；`tests/winding/winding_main.cpp` + `tests/winding/winding_tests.cpp` 是 `winding_tests` 目标。实际运行 `winding_tests` **61 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；八套测试合计 358 项全过。`showroom.exe` 当前是 M9 屏幕绕序调试图。**本层只判断三角形的正、背面并筛选；不填充像素，也不做 Z-Buffer、纹理或光照。**
+> **状态：已实现（2026-12-25）。** 源码为 `src/render/Backface.h` / `Backface.cpp`，`Backface.cpp` 编入 `showroom_core`；`tests/winding/winding_main.cpp` + `tests/winding/winding_tests.cpp` 是 `winding_tests` 目标。实际运行 `winding_tests` **61 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；八套测试合计 358 项全过。`showroom.exe` 当前是 M9 屏幕绕序调试图。**本层只判断三角形的正、背面并筛选；不填充像素，也不做 Z-Buffer、纹理或光照。**
 
 ## 1. 文件与类型
 
 | 文件 | 内容 |
 |---|---|
-| `src/raster/Backface.h` | `FaceSide`、`CullMode`、`TriangleStats` 与四个函数声明 |
-| `src/raster/Backface.cpp` | 有向面积、正面约定、三种剔除模式、非法屏幕三角形过滤、批处理统计 |
+| `src/render/Backface.h` | `FaceSide`、`CullMode`、`TriangleStats` 与四个函数声明 |
+| `src/render/Backface.cpp` | 有向面积、正面约定、三种剔除模式、非法屏幕三角形过滤、批处理统计 |
 | `tests/winding/winding_main.cpp`、`tests/winding/winding_tests.cpp` | `winding_tests` 入口与 61 项检查（不含窗口/素材依赖） |
 | `src/main.cpp` | M9 线框调试图：只使用正式 `cullTriangles` 的结果绘制保留面 |
 
 ```cpp
-#include "raster/Backface.h"
+#include "render/Backface.h"
 ```
 
-`Backface.h` 已包含 M8 的 `raster/Clip.h`，所以 `ScreenTriangle`、`ScreenVertex` 和 `ProjectionStatus` 可直接使用。本层是**纯 CPU 屏幕空间筛选**，不调用 OpenGL/freeglut，也不重新执行 M7/M8 的变换或裁剪。
+`Backface.h` 只包含共享类型头 `render/PipelineTypes.h`，不包含 `render/Clip.h`；`ScreenTriangle`、`ScreenVertex` 和 `ProjectionStatus` 可直接使用。要调用 M8 的 `clipTriangle`/`projectPolygon` 时请另行包含 `render/Clip.h`。本层是**纯 CPU 屏幕空间筛选**，不调用 OpenGL/freeglut，也不重新执行 M7/M8 的变换或裁剪。
 
 ---
 
@@ -26,7 +26,8 @@
 M8 的 `projectPolygon` 返回 `std::vector<ScreenTriangle>`；把它交给 `cullTriangles`，默认保留正面并丢掉背面与退化面：
 
 ```cpp
-#include "raster/Backface.h"
+#include "render/Backface.h"
+#include "render/Clip.h"
 
 // triangle 是已经填好 clip、属性等字段的 M8 输入三角形。
 const ClippedPolygon clipped = clipTriangle(triangle);

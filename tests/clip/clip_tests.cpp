@@ -1,4 +1,5 @@
-#include "raster/Clip.h"
+#include "render/Clip.h"
+#include "render/Transform.h"
 
 #include <array>
 #include <cmath>

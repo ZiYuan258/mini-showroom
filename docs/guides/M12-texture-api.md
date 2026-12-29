@@ -10,7 +10,7 @@
 |---|---|
 | `src/core/image/Image.h/.cpp` | M2：解码 JPG/PNG 或用 `fromPixels` 生成测试图 |
 | `src/core/image/Texture.h/.cpp` | M2：`Texture::sample(u,v)`，最近邻、repeat、v 翻到图像行 |
-| `src/raster/Raster.h/.cpp` | M10：`Fragment::texCoord` 已经完成 `1/w` 透视校正 |
+| `src/render/Raster.h/.cpp` | M10：`Fragment::texCoord` 已经完成 `1/w` 透视校正 |
 | `src/core/framebuffer/Framebuffer.h/.cpp` | M11：`depthTestAndWrite` 同时写颜色和深度 |
 | `tests/texture_raster/texture_raster_main.cpp`、`texture_raster_tests.cpp` | M12：24 项采样/UV/回退/透明度边界测试 |
 | `src/main.cpp` | M12 窗口演示：上窄下宽的 8×8 朝向图四边形 |
@@ -20,7 +20,7 @@ M12 不新增 `TextureSampler` 类。采样已经在 M2 实现；本层只把 `F
 
 ```cpp
 #include "core/image/Texture.h"
-#include "raster/Raster.h"
+#include "render/Raster.h"
 #include "core/framebuffer/Framebuffer.h"
 ```
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "raster/Clip.h"
+#include "render/PipelineTypes.h"
 
 #include <array>
 #include <cstddef>

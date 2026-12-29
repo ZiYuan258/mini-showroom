@@ -1,4 +1,4 @@
-#include "raster/Clip.h"
+#include "render/Clip.h"
 
 #include <cmath>
 #include <utility>

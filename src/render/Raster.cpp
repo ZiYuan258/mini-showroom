@@ -1,4 +1,4 @@
-#include "raster/Raster.h"
+#include "render/Raster.h"
 
 #include <algorithm>
 #include <cmath>

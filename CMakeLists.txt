@@ -16,10 +16,10 @@ add_library(showroom_core STATIC
     src/core/framebuffer/Framebuffer.cpp
     src/geometry/Mesh.cpp
     src/scene/Scene.cpp
-    src/raster/Transform.cpp
-    src/raster/Clip.cpp
-    src/raster/Backface.cpp
-    src/raster/Raster.cpp
+    src/render/Transform.cpp
+    src/render/Clip.cpp
+    src/render/Backface.cpp
+    src/render/Raster.cpp
 )
 target_include_directories(showroom_core PUBLIC src)
 target_link_libraries(showroom_core PUBLIC stb_image)

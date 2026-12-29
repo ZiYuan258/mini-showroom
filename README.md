@@ -12,7 +12,7 @@
 >
 > M8 在齐次裁剪空间用六平面 Sutherland–Hodgman 切边，交点同时插值 `clip` 和属性（世界位置、颜色、UV、法向），再由 `projectPolygon` 用 M7 的同一除法与视口映射得到屏幕三角形。M9 以屏幕 `x` 向右、`y` 向下的两倍有向面积区分 `Front`（负）/ `Back`（正）/ `Degenerate`（零），支持 `Back/Front/None` 与是否剔除退化。M10 接收 M9 保留的 `ScreenTriangle`，按像素中心覆盖、左上规则去重、屏幕重心坐标和 `1/w` 透视校正，生成带深度、世界位置、颜色、UV、法向的 `Fragment`。M11 把 `Fragment` 接到 M3 的 `depthTestAndWrite`，M12 在深度测试前用 `Fragment::texCoord` 调用 `Texture::sample`，把 texel 的 RGB 转成 `Color32`；本层不做光照、不混合 alpha。
 >
-> `src/core/math/` 提供 `Vec2/Vec3/Vec4/Mat4`、点/方向/通用齐次变换、列主序矩阵、平移/缩放/旋转、透视投影和 `lookAt`；`src/core/image/` 提供 JPG/PNG 解码与最近邻纹理采样；`src/core/framebuffer/` 提供颜色缓冲 + 深度缓冲（Z-Buffer 深度测试，`z_ndc` 越小越近，初值 2.0）；`src/geometry/` 提供 OBJ/MTL 读取（三张表 + 面表、四种 `f` 写法、`usemtl` 多材质）；`src/scene/` 提供相机、灯光、物体实例和场景容器；`src/raster/` 提供 M7 的模型/视图/投影与屏幕映射、M8 的六平面裁剪、属性插值与扇形投影、M9 的屏幕绕序背面剔除和统计，以及 M10 的像素覆盖与透视校正插值；`src/app/` 提供 `Viewport`（freeglut 窗口、键鼠事件、把 `Framebuffer` 显示到窗口）。测试命令见“构建与运行 → 测试”；下一步是 M13 局部光照。
+> `src/core/math/` 提供 `Vec2/Vec3/Vec4/Mat4`、点/方向/通用齐次变换、列主序矩阵、平移/缩放/旋转、透视投影和 `lookAt`；`src/core/image/` 提供 JPG/PNG 解码与最近邻纹理采样；`src/core/framebuffer/` 提供颜色缓冲 + 深度缓冲（Z-Buffer 深度测试，`z_ndc` 越小越近，初值 2.0）；`src/geometry/` 提供 OBJ/MTL 读取（三张表 + 面表、四种 `f` 写法、`usemtl` 多材质）；`src/scene/` 提供相机、灯光、物体实例和场景容器；`src/render/` 提供 M7 的模型/视图/投影与屏幕映射、M8 的六平面裁剪、属性插值与扇形投影、M9 的屏幕绕序背面剔除和统计，以及 M10 的像素覆盖与透视校正插值，跨阶段共享类型集中在 `render/PipelineTypes.h`；`src/app/` 提供 `Viewport`（freeglut 窗口、键鼠事件、把 `Framebuffer` 显示到窗口）。测试命令见“构建与运行 → 测试”；下一步是 M13 局部光照（计划放进 `src/shading/`）。
 >
 > 场景素材（9 件带自带基色贴图的历史文物风格 OBJ，其中油灯含玻璃/火焰透明材质；另有 2 张 CC0 场景纹理）已下载、转换、预览校验，见 [assets/README.md](assets/README.md)。纹理解码、帧缓冲、窗口显示、OBJ/MTL 读取、三角形光栅化、Z-Buffer 与纹理采样已接入；光照、阴影、场景配置和实验尚未实现。
 
@@ -151,7 +151,8 @@ PBL/
 │   │   └── framebuffer/      # 颜色缓冲 + 深度缓冲 / Z-Buffer 深度测试（已完成）
 │   ├── geometry/             # Mesh、OBJ/MTL 读取（已完成）；曲线、自由曲面（规划）
 │   ├── scene/                # 相机、灯光、物体实例、场景状态（已完成）
-│   ├── raster/               # M7 变换、M8 裁剪、M9 背面剔除、M10 光栅化已完成；M11/M12 接在 Framebuffer/Texture
+│   ├── render/               # M7 变换、M8 裁剪、M9 背面剔除、M10 光栅化已完成；共享类型在 PipelineTypes.h
+│   ├── shading/              # M13 局部光照（规划，尚未实现）
 │   ├── raytrace/             # 射线求交、直接光照、一次间接光（规划）
 │   ├── nav/                  # 漫游控制、参观路线、二维导航图（规划）
 │   └── experiment/           # 对照实验的控制与记录钩子（规划）
@@ -181,7 +182,7 @@ PBL/
 └── .gitignore
 ```
 
-`src/raster/` 目前已有 M7 的 `Transform.*`、M8 的 `Clip.*`、M9 的 `Backface.*` 和 M10 的 `Raster.*`；M11 的深度测试接在 `src/main.cpp` + `Framebuffer::depthTestAndWrite`，M12 的采样接在 `src/main.cpp` + `Texture::sample`，没有重复实现深度缓冲或采样器。`src/` 下除已完成模块之外的目录和 `assets/scenes/` 目前是空的（规划中），Git 不跟踪空目录；等对应文件加入后会自动进入版本库。测试入口已按模块整理到 `tests/<模块>/`，目录对应关系与新增测试的放置规则见 [tests/README.md](tests/README.md)。
+`src/render/` 目前已有 M7 的 `Transform.*`、M8 的 `Clip.*`、M9 的 `Backface.*`、M10 的 `Raster.*`，以及跨阶段共享数据类型 `PipelineTypes.h`。M11 的深度测试接在 `src/main.cpp` + `Framebuffer::depthTestAndWrite`，M12 的采样接在 `src/main.cpp` + `Texture::sample`，没有重复实现深度缓冲或采样器；M13 的局部光照计划新建 `src/shading/Lighting.*`，不放进 `src/render/`。`src/` 下除已完成模块之外的目录和 `assets/scenes/` 目前是空的（规划中），Git 不跟踪空目录；等对应文件加入后会自动进入版本库。测试入口已按模块整理到 `tests/<模块>/`，目录对应关系与新增测试的放置规则见 [tests/README.md](tests/README.md)。
 
 ## 环境要求
 
@@ -402,8 +403,8 @@ git diff --check
 | OBJ/MTL 读取 | 待填写 | `src/geometry/Mesh.h/.cpp` |
 | 曲线与自由曲面 | 待填写 | `src/geometry/`（后续） |
 | 场景与相机 | 待填写 | `src/scene/` |
-| 变换、裁剪与光栅化 | 待填写 | `src/raster/` |
-| 光照、纹理与阴影 | 待填写 | `src/raster/` |
+| 变换、裁剪与光栅化 | 待填写 | `src/render/` |
+| 光照、纹理与阴影 | 待填写 | `src/shading/`（M13 规划）、`src/core/image/`、`src/render/`（阴影接入待做） |
 | 光追与间接光 | 待填写 | `src/raytrace/` |
 | 漫游与二维导航 | 待填写 | `src/nav/` |
 | 实验与验证 | 待填写 | `src/experiment/`、`experiments/` |

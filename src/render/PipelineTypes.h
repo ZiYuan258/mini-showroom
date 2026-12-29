@@ -1,20 +1,28 @@
 #pragma once
 
 #include "core/math/Vec.h"
-#include "raster/Transform.h"
 
 #include <array>
 #include <vector>
 
-// 六个视景体半空间
-enum class ClipPlane
+// 渲染管线各阶段共享的数据类型。
+// 这里只放跨阶段的数据，不放任何阶段算法。
+
+// 透视除法的状态
+enum class ProjectionStatus
 {
-    Left,
-    Right,
-    Bottom,
-    Top,
-    Near,
-    Far
+    Projected,   // 只表示 w > 0、已经除过，不表示顶点一定在视景体内。
+    NonPositiveW // w <= 0，没有做除法/映射
+};
+
+// 一个局部顶点走完 M7 变换链后的全部中间结果。
+// status != Projected 时，ndc 和 screen 不可使用。
+struct ScreenVertex
+{
+    Vec4 clip{};                                              // 裁剪坐标
+    Vec3 ndc{};                                               // NDC坐标
+    Vec2 screen{};                                            // 屏幕坐标
+    ProjectionStatus status = ProjectionStatus::NonPositiveW; // 透视除法的状态
 };
 
 // 顶点
@@ -53,14 +61,3 @@ struct ScreenTriangle
     std::array<ScreenVertex, 3> vertices{}; // 用于背面剔除、光栅化
     std::array<ClipVertex, 3> attributes{}; // 用于属性插值
 };
-
-// 输入：六个面之一、一个齐次裁剪坐标。
-// 输出：该点相对这个面的有符号线性量。 正数：内侧；0：边界（仍算内侧）；负数：外侧
-float halfSpaceDistance(ClipPlane plane, const Vec4 &clip) noexcept;
-
-// 裁剪
-ClippedPolygon clipTriangle(const ClipTriangle &triangle);
-
-// 把已经裁好的齐次多边形映射到屏幕并拆成三角形
-std::vector<ScreenTriangle> projectPolygon(const ClippedPolygon &polygon,
-                                           int viewportWidth, int viewportHeight);

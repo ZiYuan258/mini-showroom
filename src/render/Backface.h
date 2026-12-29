@@ -1,8 +1,8 @@
 #pragma once
 
-#include "raster/Clip.h"
+#include "render/PipelineTypes.h"
 
-#include <array>
+#include <cstddef>
 #include <vector>
 
 // 面朝向：由顶点绕续决定

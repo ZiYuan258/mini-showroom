@@ -2,30 +2,31 @@
 
 > 返回 [接口文档索引](README.md) ｜ 背景与实现笔记见教学工作区 `pbl/plan/modules/M10-rasterization.md`
 >
-> **状态：已实现（2026-12-29）。** 源码为 `src/raster/Raster.h` / `Raster.cpp`，`Raster.cpp` 编入 `showroom_core`；`tests/raster/raster_main.cpp` + `tests/raster/raster_tests.cpp` 是 `raster_tests` 目标。实际运行 `raster_tests` **34 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；九套测试合计 392 项全过。`showroom.exe` 当前是 M10 填充三角形演示。**本层只把屏幕三角形变成像素片元；不裁剪、不剔除背面、不写 `Framebuffer`、不比较深度。** 深度消隐留给 M11。
+> **状态：已实现（2026-12-29）。** 源码为 `src/render/Raster.h` / `Raster.cpp`，`Raster.cpp` 编入 `showroom_core`；`tests/raster/raster_main.cpp` + `tests/raster/raster_tests.cpp` 是 `raster_tests` 目标。实际运行 `raster_tests` **34 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；九套测试合计 392 项全过。`showroom.exe` 当前是 M10 填充三角形演示。**本层只把屏幕三角形变成像素片元；不裁剪、不剔除背面、不写 `Framebuffer`、不比较深度。** 深度消隐留给 M11。
 
 ## 1. 文件与类型
 
 | 文件 | 内容 |
 |---|---|
-| `src/raster/Raster.h` | `Fragment`、`FragmentSink`、`barycentricCoordinates`、`rasterizeTriangle` |
-| `src/raster/Raster.cpp` | 边函数、包围盒、像素中心覆盖、左上规则、透视校正、片元回调 |
+| `src/render/Raster.h` | `Fragment`、`FragmentSink`、`barycentricCoordinates`、`rasterizeTriangle` |
+| `src/render/Raster.cpp` | 边函数、包围盒、像素中心覆盖、左上规则、透视校正、片元回调 |
 | `tests/raster/raster_main.cpp`、`tests/raster/raster_tests.cpp` | `raster_tests` 入口与 34 项检查（不含窗口/素材依赖） |
 | `src/main.cpp` | M10 填充调试图：M7 变换 → M8 裁剪/投影 → M9 背面剔除 → M10 光栅化 → `setPixel` |
 
 ```cpp
-#include "raster/Raster.h"
+#include "render/Raster.h"
 ```
 
-`Raster.h` 通过 `raster/Clip.h` 使用 `ScreenTriangle`；本层是**纯 CPU 屏幕空间算法**，不调用 OpenGL/freeglut，也不重新乘以 MVP。
+`Raster.h` 只通过共享类型头 `render/PipelineTypes.h` 使用 `ScreenTriangle`、`ClipVertex` 等类型，不依赖 `Clip.h` 或 `Transform.h`。本层是**纯 CPU 屏幕空间算法**，不调用 OpenGL/freeglut，也不重新乘以 MVP。
 
 ## 2. 快速上手
 
 M9 的 `cullTriangles` 返回 `std::vector<ScreenTriangle>`；逐个交给 `rasterizeTriangle`，在回调里处理片元：
 
 ```cpp
-#include "raster/Backface.h"
-#include "raster/Raster.h"
+#include "render/Backface.h"
+#include "render/Clip.h"
+#include "render/Raster.h"
 
 const std::vector<ScreenTriangle> candidates = projectPolygon(clipped, 960, 540);
 const std::vector<ScreenTriangle> visible = cullTriangles(candidates);

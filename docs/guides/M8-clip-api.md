@@ -2,21 +2,22 @@
 
 > 返回 [接口文档索引](README.md) ｜ 背景与实现笔记见教学工作区 `pbl/plan/modules/M08-clip.md`
 >
-> **状态：已实现（2026-12-25）。** 源码为 `src/raster/Clip.h` / `Clip.cpp`，`Clip.cpp` 编入 `showroom_core`；`tests/clip/clip_main.cpp` + `tests/clip/clip_tests.cpp` 是 `clip_tests` 目标。实际运行 `clip_tests` **94 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；其余七套测试不回归。`showroom.exe` 在 M8 完成后曾是本文所述近平面线框调试图，现已进入 M9 背面剔除调试；后续模块见 [接口文档索引](README.md)。**这是工具/顶点层的接口，本身不包含 M9 背面剔除、M10 像素填充或 M11 深度测试。**
+> **状态：已实现（2026-12-25）。** 源码为 `src/render/Clip.h` / `Clip.cpp`，`Clip.cpp` 编入 `showroom_core`；`tests/clip/clip_main.cpp` + `tests/clip/clip_tests.cpp` 是 `clip_tests` 目标。实际运行 `clip_tests` **94 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；其余七套测试不回归。`showroom.exe` 在 M8 完成后曾是本文所述近平面线框调试图，现已进入 M9 背面剔除调试；后续模块见 [接口文档索引](README.md)。**这是工具/顶点层的接口，本身不包含 M9 背面剔除、M10 像素填充或 M11 深度测试。**
 
 ## 1. 文件与类型
 
 | 文件 | 内容 |
 |---|---|
-| `src/raster/Clip.h` | `ClipPlane`、`ClipVertex`、`ClipTriangle`、`ClippedPolygon`、`ScreenTriangle` 与三个函数声明 |
-| `src/raster/Clip.cpp` | 六面半空间距离、交点与属性 lerp、边界处理、逐面裁剪、去重、扇形三角化、M7 公式投影 |
+| `src/render/Clip.h` | `ClipPlane` 与 `halfSpaceDistance`、`clipTriangle`、`projectPolygon` 的函数声明 |
+| `src/render/PipelineTypes.h` | 共享的 `ClipVertex`、`ClipTriangle`、`ClippedPolygon`、`ScreenTriangle`、`ScreenVertex`、`ProjectionStatus` |
+| `src/render/Clip.cpp` | 六面半空间距离、交点与属性 lerp、边界处理、逐面裁剪、去重、扇形三角化、M7 公式投影 |
 | `tests/clip/clip_main.cpp`、`tests/clip/clip_tests.cpp` | `clip_tests` 入口与 94 项检查（不含窗口/素材依赖） |
 
 ```cpp
-#include "raster/Clip.h"
+#include "render/Clip.h"
 ```
 
-需要 M7 的 `ScreenVertex`/`ProjectionStatus`，`Clip.h` 已包含 `raster/Transform.h`。本层是**纯 CPU 数学**，不调用任何 OpenGL/freeglut。
+`Clip.h` 只包含共享类型头 `render/PipelineTypes.h`，不包含 `render/Transform.h`。要调用 `modelViewProjection` 等 M7 接口时请自行包含 `render/Transform.h`。本层是**纯 CPU 数学**，不调用任何 OpenGL/freeglut。
 
 ---
 
@@ -25,7 +26,8 @@
 把三角形的三个顶点交给裁剪，再把产生的凸多边形交给投影：
 
 ```cpp
-#include "raster/Clip.h"
+#include "render/Clip.h"
+#include "render/Transform.h"
 
 // mvp = projection * view * model，一次实例绘制只算一次。
 const Mat4 mvp = modelViewProjection(scene, triangleInstance);
@@ -87,7 +89,7 @@ enum class ClipPlane { Left, Right, Bottom, Top, Near, Far };
 
 边界 `d==0` 必须算内，避免相邻三角形共享边界一内一外漏缝。它是比例因子，不是归一化后的欧氏距离。
 
-### 3.2 `ClipVertex`、`ClipTriangle`
+### 3.2 `ClipVertex`、`ClipTriangle`（定义在 `PipelineTypes.h`）
 
 ```cpp
 struct ClipVertex
@@ -107,7 +109,7 @@ struct ClipTriangle { std::array<ClipVertex, 3> vertices{}; };
 - 参考实现检查每个顶点全部数值字段有限；任一字段 NaN/Inf 就整体 `rejected=true` 并返回空，不裁也不投影。
 - `hasNormal`/`hasTexCoord` 只是属性有效标志；本层不根据标志切换插值公式，没用的字段填有限值即可（如 `{0,0,0}`）。
 
-### 3.3 `ClippedPolygon`
+### 3.3 `ClippedPolygon`（定义在 `PipelineTypes.h`）
 
 ```cpp
 struct ClippedPolygon
@@ -126,7 +128,7 @@ struct ClippedPolygon
 | `clipped` | 只要在某个平面真正插入过新交点就是 `true`；完全在体内或仅已有顶点贴面但没有新交点为 `false`。它不表示最终可见。 |
 | `rejected` | 输入含 NaN/Inf（或其他非有限字段）时为 `true`；合法几何被裁空**不**置 `rejected`。 |
 
-### 3.4 `ScreenTriangle`
+### 3.4 `ScreenTriangle`（定义在 `PipelineTypes.h`）
 
 ```cpp
 struct ScreenTriangle

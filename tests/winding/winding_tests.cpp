@@ -1,4 +1,6 @@
-#include "raster/Backface.h"
+#include "render/Backface.h"
+#include "render/Clip.h"
+#include "render/Transform.h"
 
 #include <array>
 #include <cmath>
