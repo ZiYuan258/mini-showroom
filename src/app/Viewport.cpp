@@ -7,6 +7,8 @@
 #include <GL/freeglut.h>
 
 #include <algorithm>
+#include <cctype>
+#include <chrono>
 #include <cstdint>
 #include <iostream>
 #include <stdexcept>
@@ -15,15 +17,38 @@ namespace
 {
 
     Viewport *g_viewport = nullptr;
+    constexpr unsigned int kFrameIntervalMs = 16U;
+    constexpr float kMaxFrameDeltaSeconds = 0.25F;
 
-    void onKey(unsigned char key, int /*x*/, int /*y*/)
+    void setLetterKey(RoamInput &input, unsigned char key, bool down)
     {
-        if (key == 27)
-        { // Esc
-            glutLeaveMainLoop();
+        switch (std::tolower(key))
+        {
+        case 'w':
+            input.forward = down;
+            break;
+        case 's':
+            input.backward = down;
+            break;
+        case 'a':
+            input.strafeLeft = down;
+            break;
+        case 'd':
+            input.strafeRight = down;
+            break;
+        case 'e':
+            input.ascend = down;
+            break;
+        case 'q':
+            input.descend = down;
+            break;
+        case 'r':
+            input.reset = down;
+            break;
+        default:
+            break;
         }
     }
-
 } // namespace
 
 void onDisplay()
@@ -54,9 +79,108 @@ Viewport::Viewport(int width, int height, const std::string &title)
     m_width = width;
     m_height = height;
     g_viewport = this;
+    m_input = RoamInput{};
 
-    glutKeyboardFunc(onKey);
+    glutIgnoreKeyRepeat(1);
+    glutKeyboardFunc(&Viewport::keyDown);
+    glutKeyboardUpFunc(&Viewport::keyUp);
+    glutSpecialFunc(&Viewport::specialDown);
+    glutSpecialUpFunc(&Viewport::specialUp);
     glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
+}
+
+void Viewport::keyDown(unsigned char key, int /*x*/, int /*y*/)
+{
+    if (key == 27)
+    {
+        glutLeaveMainLoop();
+        return;
+    }
+    if (g_viewport != nullptr)
+    {
+        setLetterKey(g_viewport->m_input, key, true);
+    }
+}
+
+void Viewport::keyUp(unsigned char key, int /*x*/, int /*y*/)
+{
+    if (g_viewport != nullptr)
+    {
+        setLetterKey(g_viewport->m_input, key, false);
+    }
+}
+
+void Viewport::specialDown(int key, int /*x*/, int /*y*/)
+{
+    if (g_viewport == nullptr)
+    {
+        return;
+    }
+    RoamInput &input = g_viewport->m_input;
+    if (key == GLUT_KEY_LEFT)
+    {
+        input.turnLeft = true;
+    }
+    else if (key == GLUT_KEY_RIGHT)
+    {
+        input.turnRight = true;
+    }
+    else if (key == GLUT_KEY_UP)
+    {
+        input.lookUp = true;
+    }
+    else if (key == GLUT_KEY_DOWN)
+    {
+        input.lookDown = true;
+    }
+}
+
+void Viewport::specialUp(int key, int /*x*/, int /*y*/)
+{
+    if (g_viewport == nullptr)
+    {
+        return;
+    }
+    RoamInput &input = g_viewport->m_input;
+    if (key == GLUT_KEY_LEFT)
+    {
+        input.turnLeft = false;
+    }
+    else if (key == GLUT_KEY_RIGHT)
+    {
+        input.turnRight = false;
+    }
+    else if (key == GLUT_KEY_UP)
+    {
+        input.lookUp = false;
+    }
+    else if (key == GLUT_KEY_DOWN)
+    {
+        input.lookDown = false;
+    }
+}
+
+void Viewport::timerTick(int /*value*/)
+{
+    if (g_viewport != nullptr)
+    {
+        g_viewport->step();
+    }
+    glutTimerFunc(kFrameIntervalMs, &Viewport::timerTick, 0);
+}
+
+bool Viewport::step()
+{
+    const auto now = std::chrono::steady_clock::now();
+    const float elapsed = std::chrono::duration<float>(now - m_lastTick).count();
+    m_lastTick = now;
+    const float deltaSeconds = std::clamp(elapsed, 0.0F, kMaxFrameDeltaSeconds);
+    if (m_frameCallback && m_frameCallback(deltaSeconds, m_input))
+    {
+        glutPostRedisplay();
+        return true;
+    }
+    return false;
 }
 
 void Viewport::ensureDisplayBuffer(int width, int height)
@@ -119,8 +243,21 @@ void Viewport::present(const Framebuffer &framebuffer)
 
 void Viewport::run(const Framebuffer &framebuffer)
 {
+    m_frameCallback = nullptr;
     m_frame = &framebuffer;
     glutDisplayFunc(onDisplay);
     glutPostRedisplay();
+    glutMainLoop();
+}
+
+void Viewport::run(const Framebuffer &framebuffer, FrameCallback onFrame)
+{
+    m_frame = &framebuffer;
+    m_frameCallback = std::move(onFrame);
+    m_input = RoamInput{};
+    m_lastTick = std::chrono::steady_clock::now();
+    glutDisplayFunc(onDisplay);
+    glutPostRedisplay();
+    glutTimerFunc(kFrameIntervalMs, &Viewport::timerTick, 0);
     glutMainLoop();
 }

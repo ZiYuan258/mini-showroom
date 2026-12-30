@@ -11,6 +11,7 @@
 #include "render/Backface.h"
 #include "render/Clip.h"
 #include "render/Raster.h"
+#include "scene/CameraController.h"
 #include "scene/Scene.h"
 #include "shadow/LightDepthMap.h"
 #include "shadow/Shadow.h"
@@ -210,6 +211,8 @@ int main()
     scene.ambient = {0.22F, 0.23F, 0.26F};
     scene.background = {0.02F, 0.025F, 0.035F};
 
+    CameraController cameraController(scene.camera);
+
     Light keyLight;
     keyLight.position = {0.8F, 4.2F, 3.8F};
     keyLight.color = {1.0F, 0.96F, 0.90F};
@@ -280,8 +283,20 @@ int main()
 
     Framebuffer framebuffer(kWidth, kHeight);
     framebuffer.clear(toColor32(scene.background));
-    const std::size_t shadedFragments =
+    std::size_t shadedFragments =
         drawScene(framebuffer, scene, shadowMap, lightCamera, textures, true);
+    std::size_t renderedFrames = 1;
+    const auto renderFrame = [&](float deltaSeconds, const RoamInput &input) -> bool
+    {
+        if (!cameraController.update(input, deltaSeconds, scene.camera))
+        {
+            return false;
+        }
+        framebuffer.clear(toColor32(scene.background));
+        shadedFragments = drawScene(framebuffer, scene, shadowMap, lightCamera, textures, true);
+        ++renderedFrames;
+        return true;
+    };
     std::size_t shadowPixels = 0;
     for (int y = 0; y < shadowMap.height(); ++y)
     {
@@ -293,13 +308,19 @@ int main()
             }
         }
     }
+
     std::printf("M18: %zu exhibits placed, 4 corner stands, 1 baffle, %zu translucent materials skipped\n",
                 slots.size(), textures.translucentSkipped);
-    std::printf("M18: scene %zu triangles, %zu shaded fragments, %zu shadow pixels written\n",
+    std::printf("M19: WASD move, Q/E down/up, arrows look, R reset, Esc exit\n");
+    std::printf("M19: scene %zu triangles, %zu shaded fragments, %zu shadow pixels written\n",
                 scene.totalTriangles(), shadedFragments, shadowPixels);
     std::fflush(stdout);
 
-    Viewport viewport(kWidth, kHeight, "Mini 3D Showroom - M18 - Gallery Layout");
-    viewport.run(framebuffer);
+    Viewport viewport(kWidth, kHeight, "Mini 3D Showroom - M19 - Camera Roam");
+    viewport.run(framebuffer, renderFrame);
+    const CameraPose &pose = cameraController.pose();
+    std::printf("M19: camera exit at (%.2f, %.2f, %.2f), yaw %.1f deg, pitch %.1f deg, %zu frames rendered\n",
+                pose.eye.x, pose.eye.y, pose.eye.z, pose.yaw * 180.0F / kPi,
+                pose.pitch * 180.0F / kPi, renderedFrames);
     return 0;
 }

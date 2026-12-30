@@ -1,8 +1,11 @@
 #pragma once
 
 #include "core/framebuffer/Framebuffer.h"
+#include "scene/CameraController.h"
 
+#include <chrono>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -24,6 +27,11 @@ public:
     // 窗口重绘时，display 回调调用present()。
     void run(const Framebuffer &framebuffer);
 
+    // 每秒约 60 次轮询按键状态；只有回调返回 true 才提交重绘。
+    // 回调参数：本帧秒数差（夹到 [0, 0.25]）与当前按住的漫游键。
+    using FrameCallback = std::function<bool(float deltaSeconds, const RoamInput &input)>;
+    void run(const Framebuffer &framebuffer, FrameCallback onFrame);
+
     int width() const noexcept { return m_width; }
     int height() const noexcept { return m_height; }
 
@@ -35,6 +43,17 @@ private:
     int m_height = 0;
     bool m_shouldClose = false;           // 按下 Esc 或关闭窗口时设为 true
     const Framebuffer *m_frame = nullptr; // 当前显示的帧缓冲
+    FrameCallback m_frameCallback;
+    RoamInput m_input;
+    std::chrono::steady_clock::time_point m_lastTick{};
+
+    static void keyDown(unsigned char key, int x, int y);
+    static void keyUp(unsigned char key, int x, int y);
+    static void specialDown(int key, int x, int y);
+    static void specialUp(int key, int x, int y);
+    static void timerTick(int value);
+    bool step();
+
     // OpenGL 窗口显示的 RGBA 字节，由 present()中调用ensureDisplayBuffer 设置
     int m_rgbaWidth = 0;
     int m_rgbaHeight = 0;

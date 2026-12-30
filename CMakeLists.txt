@@ -27,6 +27,7 @@ add_library(showroom_core STATIC
     src/geometry/EllipsePlinth.cpp
     src/geometry/StageProps.cpp
     src/geometry/ExhibitLayout.cpp
+    src/scene/CameraController.cpp
 )
 target_include_directories(showroom_core PUBLIC src)
 target_link_libraries(showroom_core PUBLIC stb_image)
@@ -114,6 +115,12 @@ target_link_libraries(exhibit_tests PRIVATE showroom_core)
 target_include_directories(exhibit_tests PRIVATE tests/common)
 target_compile_definitions(exhibit_tests PRIVATE SHOWROOM_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets")
 
+add_executable(camera_tests
+    tests/camera/camera_main.cpp
+    tests/camera/camera_tests.cpp)
+target_link_libraries(camera_tests PRIVATE showroom_core)
+target_include_directories(camera_tests PRIVATE tests/common)
+
 if(MSVC)
     target_compile_options(showroom_core PRIVATE /W4 /utf-8)
     target_compile_options(showroom PRIVATE /W4 /utf-8)
@@ -134,6 +141,7 @@ if(MSVC)
     target_compile_options(room_tests PRIVATE /W4 /utf-8)
     target_compile_options(plinth_tests PRIVATE /W4 /utf-8)
     target_compile_options(exhibit_tests PRIVATE /W4 /utf-8)
+    target_compile_options(camera_tests PRIVATE /W4 /utf-8)
 else()
     target_compile_options(showroom_core PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(showroom PRIVATE -Wall -Wextra -Wpedantic)
@@ -154,4 +162,5 @@ else()
     target_compile_options(room_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(plinth_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(exhibit_tests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(camera_tests PRIVATE -Wall -Wextra -Wpedantic)
 endif()
