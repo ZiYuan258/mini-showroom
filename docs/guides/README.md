@@ -24,8 +24,9 @@
 | M14 光源深度图 | 课程内容 | [M14-light-depth-map-api.md](M14-light-depth-map-api.md) | `LightDepthMap`、`renderLightDepthMap`、`+inf` 空像素、光源相机与世界距离（已实现，24 项测试） |
 | M15 阴影比较 | 课程内容 | [M15-shadow-comparison-api.md](M15-shadow-comparison-api.md) | `ShadowBias`、`shadowVisibility`、`ShadowBinding`、`shadePointShadowed`、只遮蔽绑定灯直接光（已实现，18 项测试） |
 | M16 房间几何 | 课程内容 | [M16-room-geometry-api.md](M16-room-geometry-api.md) | `RoomSpec`、`makeRoomMesh`、`RoomMaterial`、12 个三角形 / 6 个材质、封闭盒体的位置与法向约定（已实现，18 项测试） |
+| M17 椭圆自由曲面展台 | 课程内容 | [M17-ellipse-plinth-api.md](M17-ellipse-plinth-api.md) | `EllipsePlinthSpec`、`makeEllipsePlinthMesh`、三次 Bézier 径向轮廓、椭圆截面扫掠、解析法向、收腰侧面与平盖（已实现，23 项测试） |
 
-> M6–M16 已实现并核对签名；后续模块做到时各补一份。M7–M10 的阶段算法在 `src/render/`，跨阶段共享类型集中在 `src/render/PipelineTypes.h`；M13 的 `Lighting.*` 在独立的 `src/shading/`，M15 在其中追加 `shadePointShadowed`；M14 的 `LightDepthMap.*` 与 M15 的 `Shadow.*` 在 `src/shadow/`，前者生成光源深度图，后者做深度比较、偏置和可见性判断；M16 的 `Room.*` 在 `src/geometry/`，只生成普通 `Mesh`，不新增渲染管线。测试源码按模块放在 `tests/<模块>/`，布局见 [tests/README.md](../../tests/README.md)。
+> M6–M17 已实现并核对签名；后续模块做到时各补一份。M7–M10 的阶段算法在 `src/render/`，跨阶段共享类型集中在 `src/render/PipelineTypes.h`；M13 的 `Lighting.*` 在独立的 `src/shading/`，M15 在其中追加 `shadePointShadowed`；M14 的 `LightDepthMap.*` 与 M15 的 `Shadow.*` 在 `src/shadow/`，前者生成光源深度图，后者做深度比较、偏置和可见性判断；M16 的 `Room.*` 与 M17 的 `EllipsePlinth.*` 在 `src/geometry/`，都只生成普通 `Mesh`，不新增渲染管线。测试源码按模块放在 `tests/<模块>/`，布局见 [tests/README.md](../../tests/README.md)。
 
 ## 怎么用这些文档
 

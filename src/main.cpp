@@ -2,6 +2,7 @@
 #include "core/framebuffer/Framebuffer.h"
 #include "core/math/Mat4.h"
 #include "geometry/Mesh.h"
+#include "geometry/EllipsePlinth.h"
 #include "geometry/Room.h"
 #include "render/Backface.h"
 #include "render/Clip.h"
@@ -184,7 +185,7 @@ int main()
     scene.background = {0.02F, 0.025F, 0.035F};
 
     Light keyLight;
-    keyLight.position = {-2.6F, 4.2F, 3.3F};
+    keyLight.position = {-1.8F, 1.8F, 4.8F};
     keyLight.color = {1.0F, 0.96F, 0.90F};
     keyLight.intensity = 1.15F;
     keyLight.castsShadow = true;
@@ -192,10 +193,13 @@ int main()
 
     const std::size_t roomIndex = scene.addMesh(makeRoomMesh(room));
     scene.addInstance({"room", roomIndex, Mat4::identity(), true});
+    const EllipsePlinthSpec plinth{};
+    const std::size_t plinthIndex = scene.addMesh(makeEllipsePlinthMesh(plinth));
+    scene.addInstance({"plinth", plinthIndex, Mat4::identity(), true});
     const std::size_t sphereMeshIndex = scene.addMesh(sphereMesh());
-    for (float x : {-2.4F, 0.0F, 2.4F})
+    for (float x : {-1.95F, 0.0F, 1.95F})
     {
-        scene.addInstance({"sphere", sphereMeshIndex, Mat4::translation({x, 1.0F, 0.0F}), true});
+        scene.addInstance({"sphere", sphereMeshIndex, Mat4::translation({x, 1.6F, 0.0F}), true});
     }
 
     Camera lightCamera = scene.camera;
@@ -221,14 +225,19 @@ int main()
         }
     }
     const Mesh *roomMesh = scene.mesh(roomIndex);
+    const Mesh *plinthMesh = scene.mesh(plinthIndex);
     std::printf("M16: room %.1f x %.1f x %.1f, %zu triangles, %zu materials\n",
                 room.width, room.height, room.depth, roomMesh->faces.size(),
                 roomMesh->materials.size());
+    std::printf("M17: plinth %.1f x %.1f x %.1f, %zu triangles, %zu materials, %d x %d samples\n",
+                plinth.radiusX * 2.0F, plinth.height, plinth.radiusZ * 2.0F,
+                plinthMesh->faces.size(), plinthMesh->materials.size(),
+                plinth.radialSegments, plinth.heightSegments);
     std::printf("M16: scene %zu triangles, %zu shaded fragments, %zu shadow pixels written\n",
                 scene.totalTriangles(), shadedFragments, shadowPixels);
     std::fflush(stdout);
 
-    Viewport viewport(kWidth, kHeight, "Mini 3D Showroom - M16 - Room Shell");
+    Viewport viewport(kWidth, kHeight, "Mini 3D Showroom - M17 - Ellipse Plinth");
     viewport.run(framebuffer);
     return 0;
 }

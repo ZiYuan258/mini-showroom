@@ -24,6 +24,7 @@ add_library(showroom_core STATIC
     src/shadow/LightDepthMap.cpp
     src/shadow/Shadow.cpp
     src/geometry/Room.cpp
+    src/geometry/EllipsePlinth.cpp
 )
 target_include_directories(showroom_core PUBLIC src)
 target_link_libraries(showroom_core PUBLIC stb_image)
@@ -97,6 +98,12 @@ add_executable(room_tests
 target_link_libraries(room_tests PRIVATE showroom_core)
 target_include_directories(room_tests PRIVATE tests/common)
 
+add_executable(plinth_tests
+    tests/plinth/plinth_main.cpp
+    tests/plinth/plinth_tests.cpp)
+target_link_libraries(plinth_tests PRIVATE showroom_core)
+target_include_directories(plinth_tests PRIVATE tests/common)
+
 if(MSVC)
     target_compile_options(showroom_core PRIVATE /W4 /utf-8)
     target_compile_options(showroom PRIVATE /W4 /utf-8)
@@ -115,6 +122,7 @@ if(MSVC)
     target_compile_options(shadow_map_tests PRIVATE /W4 /utf-8)
     target_compile_options(shadow_tests PRIVATE /W4 /utf-8)
     target_compile_options(room_tests PRIVATE /W4 /utf-8)
+    target_compile_options(plinth_tests PRIVATE /W4 /utf-8)
 else()
     target_compile_options(showroom_core PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(showroom PRIVATE -Wall -Wextra -Wpedantic)
@@ -133,4 +141,5 @@ else()
     target_compile_options(shadow_map_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(shadow_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(room_tests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(plinth_tests PRIVATE -Wall -Wextra -Wpedantic)
 endif()
