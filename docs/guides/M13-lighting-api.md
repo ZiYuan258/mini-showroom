@@ -2,13 +2,13 @@
 
 > 返回 [接口文档索引](README.md) ｜ 背景与实现笔记见教学工作区 `pbl/plan/modules/M13-lighting.md`
 >
-> **状态：已实现（2026-12-29）。** 本层在 `src/shading/Lighting.cpp` 用世界位置、法向和材质参数计算环境光、漫反射、Blinn–Phong 高光；`src/main.cpp` 把结果接到现有裁剪、背面剔除、光栅化与深度写入链上，并新增 `tests/lighting/` 的 23 项单元测试。实际运行 `lighting_tests` **23 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；M13 验收时十二套测试合计 **469 项**全过。`showroom.exe` 在 M13 验收时是 Flat / Gouraud / Phong 三球演示；M14 已把当前演示换成灰度光源深度图，见 [M14 接口说明](M14-light-depth-map-api.md)。**本层不做阴影、距离衰减、gamma 转换或透明混合。**
+> **状态：已实现（2026-12-29）；2026-12-30 由 M15 追加阴影接入。** 本层在 `src/shading/Lighting.cpp` 用世界位置、法向和材质参数计算环境光、漫反射、Blinn–Phong 高光；`src/main.cpp` 把结果接到现有裁剪、背面剔除、光栅化与深度写入链上，并新增 `tests/lighting/` 的 23 项单元测试。实际运行 `lighting_tests` **23 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；M13 验收时十二套测试合计 **469 项**全过。`showroom.exe` 在 M13 验收时是 Flat / Gouraud / Phong 三球演示；M14 曾把演示换成灰度光源深度图，M15 又换成带落地阴影的三球演示。M15 在保留 `shadePoint`/`faceNormal`/`shadeFlat` 原行为的基础上追加了 `shadePointShadowed`，见 [M15 接口说明](M15-shadow-comparison-api.md)。**M13 的原始 `shadePoint` 仍不做阴影、距离衰减、gamma 转换或透明混合；阴影只在调用方显式使用 `shadePointShadowed` 与 `ShadowBinding` 时生效。**
 
 ## 1. 文件与角色
 
 | 文件 | 角色 |
 |---|---|
-| `src/shading/Lighting.h/.cpp` | M13：`shadePoint`、`faceNormal`、`shadeFlat` |
+| `src/shading/Lighting.h/.cpp` | M13：`shadePoint`、`faceNormal`、`shadeFlat`；M15 追加 `shadePointShadowed` |
 | `src/scene/Scene.h` | M6：提供 `Scene::ambient`、`lights` 与 `camera.eye` |
 | `src/render/PipelineTypes.h` | M7–M10 的共享类型；`ClipVertex.normal` 带世界法向及 `hasNormal` |
 | `src/render/Raster.h/.cpp` | M10：`Fragment::worldPosition`、`normal`、`color` 已做透视校正插值 |
@@ -122,7 +122,7 @@ C = ka * diffuse
 | 视线为零 | 相机位置与表面点重合时 `V` 不可用，只跳过高光，漫反射照常 |
 | 零法向 | `N` 为零时无法得到正 `N·L`，结果只剩环境光 |
 | 灯与点重合 | `length(toLight) <= 1e-6` 的灯跳过，避免除零 |
-| 其他 | 不读 `Light::castsShadow`，不写深度，不修改场景，不发出额外调用 |
+| 其他 | `shadePoint` 不读 `Light::castsShadow`，不写深度，不修改场景；阴影版本见 M15 的 `shadePointShadowed` |
 
 ### 3.2 `faceNormal`
 
@@ -162,7 +162,7 @@ Vec3 shadeFlat(const Vec3 &p0, const Vec3 &p1, const Vec3 &p2, const Vec3 &diffu
 - **高光只在受光面出现。** `N·L <= 0` 时整个灯被跳过，这同时包括高光；不要单独给背光面加一个高光项。
 - **`shininess` 越大高光越窄。** 指数是 `max(0, shininess)`；不要写成 `1/shininess`，也不要用角度代替余弦。
 - **环境光不乘 `N·L`。** 即使法向背对灯、甚至法向为零，`ambient * diffuse` 仍然在。
-- **没有透明、阴影和距离衰减。** `castsShadow` 在 M13 中不会被读取；灯的远近只通过方向 `L` 影响漫反射/高光，不加 `1/d²`。这些是后续模块的工作。
+- **没有透明、阴影和距离衰减（指原始 `shadePoint`）。** `castsShadow` 在 `shadePoint` 中不会被读取；灯的远近只通过方向 `L` 影响漫反射/高光，不加 `1/d²`。阴影已由 M15 的 `shadePointShadowed` 单独接入；透明混合、距离衰减和 gamma 仍留给后续模块。
 - **输出后统一钳制。** 每盏灯都加到 `Vec3`，最后再按通道钳制；提前截断每盏灯的贡献会改变过度曝光时的色彩关系。
 - **不把零向量当正常光照。** 零法向只剩环境光，零长度视线只跳过高光；这是稳定的退化策略，不是错误。
 - **坐标空间一致。** 法向用世界空间法向；如果以后模型矩阵含非均匀缩放，要先按逆转置矩阵变换法向再传给本层。M13 的演示球没有非均匀缩放。
@@ -171,8 +171,8 @@ Vec3 shadeFlat(const Vec3 &p0, const Vec3 &p1, const Vec3 &p2, const Vec3 &diffu
 
 | 模块 | 用法 |
 |---|---|
-| M14 光源深度图 | 从灯的位置渲染遮挡深度；M13 光照本身不变，`castsShadow` 仍是预留字段 |
-| M15 阴影比较（含 depth bias） | 用光源深度比较得到可见性，再乘对应灯的漫反射/高光贡献；不要把阴影乘到环境光上而未说明 |
+| M14 光源深度图 | 从灯的位置渲染遮挡深度；M13 光照本身不变，`castsShadow` 在 M14 建图时仍不读取 |
+| M15 阴影比较（含 depth bias） | 已实现 `shadowVisibility` 与 `shadePointShadowed`：用光源深度比较得到可见性，再乘对应灯的漫反射/高光贡献，环境光不变；详见 [M15 接口说明](M15-shadow-comparison-api.md) |
 | 纹理接入 | 在片元阶段先用 M12 的 `Texture::sample` 取 `Texel.rgb`，把它作为 `diffuse`；`specular` 与 `shininess` 来自 MTL 材质 |
 | 场景实例 | 每个 `MeshInstance` 的材质和世界变换提供 `diffuse`、`specular`、`shininess` 及世界位置/法向；M13 不负责实例循环 |
 | 透明物体与 gamma | 留到相应后期 pass；本层只输出线性 RGB 的 `Vec3`，不读取 alpha |
@@ -212,6 +212,8 @@ echo $LASTEXITCODE
 
 合计 469 项。
 
+M15 接入后，同一套 `lighting_tests` 23 项继续全过；**当前十四套测试合计 511 项**，最新回归结果见 [M15 接口说明](M15-shadow-comparison-api.md#6-验证)。
+
 **窗口验证（M13 验收时）**：运行 `.\build\debug\showroom.exe` 打开逻辑尺寸 960×540 的窗口，标题 `Mini 3D Showroom - M13 - Lighting`。三球从左到右分别是 Flat（12 环面片明显、高光成方块）、Gouraud（颜色平滑但高光较散）、Phong（片元内重算法向，铜色球上有更集中的高光）。控制台实际输出：
 
 ```text
@@ -233,7 +235,7 @@ M13: Flat / Gouraud / Phong spheres rendered
 4. Flat、Gouraud、Phong 的差别发生在哪一步？贴图颜色应该在哪一步乘进去？
    参考：Flat 每三角形算一次质心颜色；Gouraud 每顶点算一次颜色再插值；Phong 每片元插值位置/法向后重算。贴图决定表面反照率 `diffuse`，应在光照公式之前按片元采样得到，不能在光照后把纹理和结果简单相加。
 5. 为什么本阶段不加距离衰减、阴影和 gamma，画面仍然能接受？
-   参考：三球演示只用一盏点光，距离变化不大；阴影是空间遮挡问题，留给 M14/M15；本阶段只比较三种着色算法，统一直线空间输出便于看到面片与高光差异。
+   参考：三球演示只用一盏点光，距离变化不大；阴影是空间遮挡问题，已由 M15 的独立接口处理；M13 只比较三种着色算法，统一直线空间输出便于看到面片与高光差异。
 6. 表面法向为零、视线长度为零、灯和表面点重合时分别怎样处理？
    参考：零法向时只剩 `ambient * diffuse`；零视线时 `hasView=false`，保留漫反射但跳过该灯高光；灯点重合跳过该灯，避免零距离除法。
 7. 为什么改变灯的远近而保持方向不变，M13 的亮度不变？

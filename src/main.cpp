@@ -2,8 +2,13 @@
 #include "core/framebuffer/Framebuffer.h"
 #include "core/math/Mat4.h"
 #include "geometry/Mesh.h"
+#include "render/Backface.h"
+#include "render/Clip.h"
+#include "render/Raster.h"
 #include "scene/Scene.h"
 #include "shadow/LightDepthMap.h"
+#include "shadow/Shadow.h"
+#include "shading/Lighting.h"
 
 #include <algorithm>
 #include <array>
@@ -17,35 +22,65 @@ namespace
     constexpr float kPi = 3.14159265358979323846F;
     constexpr int kWidth = 960;
     constexpr int kHeight = 540;
+    constexpr int kShadowSize = 1024;
 
-    struct SphereVertex
+    Color32 toColor32(const Vec3 &c)
     {
-        Vec3 position;
-        Vec3 normal;
-    };
+        const auto channel = [](float v)
+        {
+            return static_cast<std::uint8_t>(
+                std::lround(std::clamp(v, 0.0F, 1.0F) * 255.0F));
+        };
+        return {channel(c.x), channel(c.y), channel(c.z), 255};
+    }
 
-    struct SphereMesh
+    Mesh floorMesh()
     {
-        std::vector<SphereVertex> vertices;
-        std::vector<std::array<int, 3>> triangles;
-    };
+        Mesh mesh;
+        mesh.materials.push_back({"floor", {}, {}, {0.50F, 0.56F, 0.64F}, {0.12F, 0.12F, 0.12F}, 24.0F, 1.0F, false});
+        const Vec3 a{-8.0F, -1.0F, -8.0F};
+        const Vec3 b{-8.0F, -1.0F, 8.0F};
+        const Vec3 c{8.0F, -1.0F, 8.0F};
+        const Vec3 d{8.0F, -1.0F, -8.0F};
+        for (const std::array<Vec3, 3> &tri : {std::array<Vec3, 3>{a, b, c},
+                                               std::array<Vec3, 3>{a, c, d}})
+        {
+            Face face;
+            for (int i = 0; i < 3; ++i)
+            {
+                face.vertices[i].position = tri[i];
+                face.vertices[i].normal = {0.0F, 1.0F, 0.0F};
+                face.vertices[i].hasNormal = true;
+            }
+            face.materialIndex = 0;
+            mesh.faces.push_back(face);
+        }
+        return mesh;
+    }
 
-    SphereMesh makeSphere(float radius, int rings, int segments)
+    Vec3 spherePoint(float theta, float phi)
     {
-        SphereMesh mesh;
+        const float sinTheta = std::sin(theta);
+        return {sinTheta * std::cos(phi), std::cos(theta), sinTheta * std::sin(phi)};
+    }
+
+    Mesh sphereMesh()
+    {
+        const int rings = 16;
+        const int segments = 32;
         const int columns = segments + 1;
+        std::vector<Vec3> points;
         for (int i = 0; i <= rings; ++i)
         {
             const float theta = kPi * static_cast<float>(i) / static_cast<float>(rings);
-            const float sinTheta = std::sin(theta);
-            const float cosTheta = std::cos(theta);
             for (int j = 0; j <= segments; ++j)
             {
                 const float phi = 2.0F * kPi * static_cast<float>(j) / static_cast<float>(segments);
-                const Vec3 unit{sinTheta * std::cos(phi), cosTheta, sinTheta * std::sin(phi)};
-                mesh.vertices.push_back({unit * radius, unit});
+                points.push_back(spherePoint(theta, phi));
             }
         }
+        Mesh mesh;
+        mesh.materials.push_back({"copper", {}, {}, {0.86F, 0.46F, 0.20F}, {1.0F, 1.0F, 1.0F}, 48.0F, 1.0F, false});
         for (int i = 0; i < rings; ++i)
         {
             for (int j = 0; j < segments; ++j)
@@ -54,79 +89,123 @@ namespace
                 const int b = (i + 1) * columns + j;
                 const int c = b + 1;
                 const int d = a + 1;
-                mesh.triangles.push_back({a, d, b});
-                mesh.triangles.push_back({d, c, b});
+                for (const std::array<int, 3> &tri : {std::array<int, 3>{a, d, b},
+                                                      std::array<int, 3>{d, c, b}})
+                {
+                    Face face;
+                    for (int iCorner = 0; iCorner < 3; ++iCorner)
+                    {
+                        const Vec3 unit = points[tri[iCorner]];
+                        face.vertices[iCorner].position = unit;
+                        face.vertices[iCorner].normal = unit;
+                        face.vertices[iCorner].hasNormal = true;
+                    }
+                    face.materialIndex = 0;
+                    mesh.faces.push_back(face);
+                }
             }
         }
         return mesh;
     }
 
-    Mesh toMesh(const SphereMesh &sphere)
+    std::size_t drawScene(Framebuffer &framebuffer, const Scene &scene,
+                          const LightDepthMap &shadowMap, const Camera &lightCamera,
+                          bool shadowsEnabled)
     {
-        Mesh mesh;
-        for (const std::array<int, 3> &tri : sphere.triangles)
-        {
-            Face face;
-            for (int i = 0; i < 3; ++i)
-            {
-                const SphereVertex &source = sphere.vertices[tri[i]];
-                face.vertices[i].position = source.position;
-                face.vertices[i].normal = source.normal;
-                face.vertices[i].hasNormal = true;
-            }
-            mesh.faces.push_back(face);
-        }
-        return mesh;
-    }
+        ShadowBinding binding;
+        binding.lightIndex = 0;
+        binding.lightCamera = lightCamera;
+        binding.map = &shadowMap;
+        binding.bias = ShadowBias{};
 
-    Mesh floorMesh()
-    {
-        const Vec3 a{-8.0F, -1.0F, -8.0F};
-        const Vec3 b{-8.0F, -1.0F, 8.0F};
-        const Vec3 c{8.0F, -1.0F, 8.0F};
-        const Vec3 d{8.0F, -1.0F, -8.0F};
-        Mesh mesh;
-        for (const std::array<Vec3, 3> &tri : {std::array<Vec3, 3>{a, b, c},
-                                               std::array<Vec3, 3>{a, c, d}})
+        const Mat4 viewProjection = scene.camera.projectionMatrix() * scene.camera.viewMatrix();
+        std::size_t shadedFragments = 0;
+        for (const MeshInstance &instance : scene.instances)
         {
-            Face face;
-            for (int i = 0; i < 3; ++i)
+            if (!instance.visible)
             {
-                face.vertices[i].position = tri[i];
+                continue;
             }
-            mesh.faces.push_back(face);
+            const Mesh *mesh = scene.mesh(instance.meshIndex);
+            if (mesh == nullptr)
+            {
+                continue;
+            }
+            const Mat4 mvp = viewProjection * instance.transform;
+            for (const Face &face : mesh->faces)
+            {
+                ClipTriangle triangle;
+                for (int i = 0; i < 3; ++i)
+                {
+                    const Vertex &source = face.vertices[i];
+                    ClipVertex &target = triangle.vertices[i];
+                    target.clip = transform(mvp, Vec4{source.position.x, source.position.y,
+                                                      source.position.z, 1.0F});
+                    const Vec4 world = transformPoint(instance.transform, source.position);
+                    target.worldPosition = {world.x, world.y, world.z};
+                    target.color = {1.0F, 1.0F, 1.0F};
+                    target.normal = transformDirection(instance.transform, source.normal);
+                    target.hasNormal = source.hasNormal;
+                }
+                const ClippedPolygon clipped = clipTriangle(triangle);
+                if (clipped.rejected)
+                {
+                    continue;
+                }
+                for (const ScreenTriangle &screen : projectPolygon(clipped, kWidth, kHeight))
+                {
+                    if (isCulled(classifyTriangle(screen.vertices[0].screen,
+                                                  screen.vertices[1].screen,
+                                                  screen.vertices[2].screen),
+                                 CullMode::Back))
+                    {
+                        continue;
+                    }
+                    rasterizeTriangle(
+                        screen, kWidth, kHeight,
+                        [&](const Fragment &fragment)
+                        {
+                            const Material &material = mesh->materials[0];
+                            const Vec3 normal = normalize(fragment.normal);
+                            const Vec3 lit = shadowsEnabled
+                                                 ? shadePointShadowed(fragment.worldPosition, normal, material.diffuse,
+                                                                      material.specular, material.shininess, scene,
+                                                                      binding)
+                                                 : shadePoint(fragment.worldPosition, normal, material.diffuse,
+                                                              material.specular, material.shininess, scene);
+                            if (framebuffer.depthTestAndWrite(fragment.x, fragment.y, fragment.depth,
+                                                              toColor32(lit)))
+                            {
+                                ++shadedFragments;
+                            }
+                        });
+                }
+            }
         }
-        return mesh;
+        return shadedFragments;
     }
-}
+} // namespace
 
 int main()
 {
     Scene scene;
-    scene.camera.eye = {0.0F, 0.0F, 6.0F};
-    scene.camera.target = {0.0F, 0.0F, 0.0F};
+    scene.camera.eye = {0.0F, 1.8F, 8.3F};
+    scene.camera.target = {0.0F, -0.25F, 0.0F};
     scene.camera.fovYRadians = 45.0F * kPi / 180.0F;
+    scene.ambient = {0.14F, 0.16F, 0.18F};
+    scene.background = {0.035F, 0.045F, 0.065F};
 
     Light keyLight;
     keyLight.position = {-4.0F, 5.0F, 6.0F};
     keyLight.castsShadow = true;
     scene.lights.push_back(keyLight);
 
-    const std::size_t sphereMesh = scene.addMesh(toMesh(makeSphere(1.0F, 12, 24)));
-    const std::size_t floor = scene.addMesh(floorMesh());
-    {
-        MeshInstance instance;
-        instance.name = "floor";
-        instance.meshIndex = floor;
-        scene.addInstance(instance);
-    }
+    scene.addMesh(floorMesh());
+    scene.addInstance({"floor", 0, Mat4::identity(), true});
+    const std::size_t sphereMeshIndex = scene.addMesh(sphereMesh());
     for (float x : {-2.4F, 0.0F, 2.4F})
     {
-        MeshInstance instance;
-        instance.name = "sphere";
-        instance.meshIndex = sphereMesh;
-        instance.transform = Mat4::translation({x, 0.0F, 0.0F});
-        scene.addInstance(instance);
+        scene.addInstance({"sphere", sphereMeshIndex, Mat4::translation({x, 0.0F, 0.0F}), true});
     }
 
     Camera lightCamera = scene.camera;
@@ -135,33 +214,45 @@ int main()
     lightCamera.fovYRadians = 55.0F * kPi / 180.0F;
     lightCamera.nearZ = 0.5F;
     lightCamera.farZ = 25.0F;
+    const LightDepthMap shadowMap = renderLightDepthMap(scene, lightCamera, kShadowSize, kShadowSize);
 
-    const LightDepthMap map = renderLightDepthMap(scene, lightCamera, kWidth, kHeight);
-
-    Framebuffer frame(kWidth, kHeight);
-    frame.clear({10, 16, 24, 255});
-    std::size_t written = 0;
+    Framebuffer framebuffer(kWidth, kHeight);
+    framebuffer.clear(toColor32(scene.background));
+    const std::size_t shadedFragments = drawScene(framebuffer, scene, shadowMap, lightCamera, true);
+    Framebuffer unshadowed(kWidth, kHeight);
+    unshadowed.clear(toColor32(scene.background));
+    drawScene(unshadowed, scene, shadowMap, lightCamera, false);
+    std::size_t changedPixels = 0;
     for (int y = 0; y < kHeight; ++y)
     {
         for (int x = 0; x < kWidth; ++x)
         {
-            const float depth = map.depthAt(x, y);
-            if (!std::isfinite(depth))
+            const Color32 a = framebuffer.pixel(x, y);
+            const Color32 b = unshadowed.pixel(x, y);
+            if (a.r != b.r || a.g != b.g || a.b != b.b)
             {
-                continue;
+                ++changedPixels;
             }
-            ++written;
-            const float t = std::clamp((depth - lightCamera.nearZ) /
-                                           (lightCamera.farZ - lightCamera.nearZ),
-                                       0.0F, 1.0F);
-            const auto gray = static_cast<std::uint8_t>(std::lround((1.0F - t) * 255.0F));
-            frame.setPixel(x, y, {gray, gray, gray, 255});
         }
     }
-    std::printf("M14: light depth map %dx%d, %zu pixels written\n", kWidth, kHeight, written);
+    std::size_t shadowPixels = 0;
+    for (int y = 0; y < shadowMap.height(); ++y)
+    {
+        for (int x = 0; x < shadowMap.width(); ++x)
+        {
+            if (std::isfinite(shadowMap.depthAt(x, y)))
+            {
+                ++shadowPixels;
+            }
+        }
+    }
+    std::printf("M15: shadow map %dx%d, %zu pixels written\n", kShadowSize, kShadowSize,
+                shadowPixels);
+    std::printf("M15: shadows active, %zu shaded fragments, %zu pixels differ from no-shadow\n",
+                shadedFragments, changedPixels);
     std::fflush(stdout);
 
-    Viewport viewport(kWidth, kHeight, "Mini 3D Showroom - M14 - Light Depth Map");
-    viewport.run(frame);
+    Viewport viewport(kWidth, kHeight, "Mini 3D Showroom - M15 - Shadow Comparison");
+    viewport.run(framebuffer);
     return 0;
 }

@@ -22,6 +22,7 @@ add_library(showroom_core STATIC
     src/render/Raster.cpp
     src/shading/Lighting.cpp
     src/shadow/LightDepthMap.cpp
+    src/shadow/Shadow.cpp
 )
 target_include_directories(showroom_core PUBLIC src)
 target_link_libraries(showroom_core PUBLIC stb_image)
@@ -83,6 +84,11 @@ add_executable(shadow_map_tests
     tests/shadow_map/shadow_map_tests.cpp)
 target_link_libraries(shadow_map_tests PRIVATE showroom_core)
 target_include_directories(shadow_map_tests PRIVATE tests/common)
+add_executable(shadow_tests
+    tests/shadow/shadow_main.cpp
+    tests/shadow/shadow_tests.cpp)
+target_link_libraries(shadow_tests PRIVATE showroom_core)
+target_include_directories(shadow_tests PRIVATE tests/common)
 
 if(MSVC)
     target_compile_options(showroom_core PRIVATE /W4 /utf-8)
@@ -100,6 +106,7 @@ if(MSVC)
     target_compile_options(texture_raster_tests PRIVATE /W4 /utf-8)
     target_compile_options(lighting_tests PRIVATE /W4 /utf-8)
     target_compile_options(shadow_map_tests PRIVATE /W4 /utf-8)
+    target_compile_options(shadow_tests PRIVATE /W4 /utf-8)
 else()
     target_compile_options(showroom_core PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(showroom PRIVATE -Wall -Wextra -Wpedantic)
@@ -116,4 +123,5 @@ else()
     target_compile_options(texture_raster_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(lighting_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(shadow_map_tests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(shadow_tests PRIVATE -Wall -Wextra -Wpedantic)
 endif()

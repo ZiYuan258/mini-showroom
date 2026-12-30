@@ -2,7 +2,7 @@
 
 > 返回 [接口文档索引](README.md) ｜ 背景与实现笔记见教学工作区 `pbl/plan/modules/M14-light-depth-map.md`
 >
-> **状态：已实现（2026-12-30）。** 本层在 `src/shadow/LightDepthMap.cpp` 用独立的光源相机重走现有裁剪、投影、背面剔除与光栅化管线，把片元世界位置到灯眼的**欧氏距离**写入 `LightDepthMap`；新增 `tests/shadow_map/` 的 24 项单元测试。实际运行 `shadow_map_tests` **24 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；十三套测试合计 **493 项**全过。`showroom.exe` 当前显示光源视角的灰度地板与三个球。**本层只生成深度图，不做阴影比较、depth bias 或 PCF。**
+> **状态：已实现（2026-12-30）。** 本层在 `src/shadow/LightDepthMap.cpp` 用独立的光源相机重走现有裁剪、投影、背面剔除与光栅化管线，把片元世界位置到灯眼的**欧氏距离**写入 `LightDepthMap`；新增 `tests/shadow_map/` 的 24 项单元测试。实际运行 `shadow_map_tests` **24 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；M14 验收时十三套测试合计 **493 项**全过。M15 已在此之上接入阴影比较，当前 `shadow_map_tests` 仍全过、十四套合计 **511 项**，`showroom.exe` 当前显示 M15 的带阴影三球。**M14 本层只生成深度图，不做阴影比较、depth bias 或 PCF；这些在 M15 的 [接口说明](M15-shadow-comparison-api.md) 中单独实现。**
 
 ## 1. 文件与角色
 
@@ -71,9 +71,9 @@ float d = map.depthAt(10, 20);      // 越界返回 kEmpty
 
 **容易写错的四处：**
 
-1. 这里的“深度”不是 NDC `z`，也不是视图空间 `-z`，而是 `length(fragment.worldPosition - lightCamera.eye)`。M15 做比较时必须采用同一种单位。
+1. 这里的“深度”不是 NDC `z`，也不是视图空间 `-z`，而是 `length(fragment.worldPosition - lightCamera.eye)`。M15 的 `shadowVisibility` 已采用同一种单位做比较。
 2. `LightDepthMap::kEmpty` 是 `+inf`，不是 0。空像素必须在显示或比较前用 `std::isfinite(depth)` 判断。
-3. `renderLightDepthMap` 不遍历 `scene.lights`，也不读取 `Light::castsShadow`；光源相机由调用方显式传入。
+3. `renderLightDepthMap` 不遍历 `scene.lights`，也不读取 `Light::castsShadow`；光源相机由调用方显式传入。M15 的 `ShadowBinding` 同样由调用方显式绑定灯相机、灯下标与这张图。
 4. `writeIfCloser` 只有严格更近才覆盖；相同距离不会改写先写入的像素。`resize` 会清空全部已有深度。
 
 ## 3. 接口
@@ -164,14 +164,14 @@ LightDepthMap renderLightDepthMap(const Scene &scene, const Camera &lightCamera,
 - **`LightDepthMap` 没有颜色或 alpha。** 它只有尺寸、行主序的 float 深度和写入规则；显示成灰度是调用方的工作。
 - **相机参数不自动推导。** FOV、near、far、target、up 都由调用方给出；只改编副本的 `aspect`。`lightCamera.aspect` 传进来的值会被地图宽高比覆盖。
 - **背面剔除沿用的是视点管线的绕序规则。** 如果单面几何在光源视角下绕序为背面，它不会写入深度；封闭物体的正面通常没问题，但双层/单面场景要明确是否需要单独的 caster 绕序约定。
-- **这是深度图，不是阴影 pass。** 本层不采样 `LightDepthMap` 做比较、不加 bias、不做 PCF，也不修改 M13 的 `shadePoint` 返回。`castsShadow` 仍是预留字段。
+- **这是深度图，不是阴影 pass。** 本层不采样 `LightDepthMap` 做比较、不加 bias、不做 PCF，也不修改 M13 的 `shadePoint` 返回。`castsShadow` 在建图时仍不读取；阴影比较、`ShadowBinding` 和 `shadePointShadowed` 已由 M15 在独立文件中实现。
 
 ## 5. 后续模块怎么用
 
 | 模块 | 用法 |
 |---|---|
-| M15 阴影比较（含 depth bias） | 对每个光源相机计算世界位置对应的深度，和 `LightDepthMap` 比较得到可见性；比较与 bias 必须在同一单位下进行 |
-| M13 局部光照 | 本层不改 `shadePoint`；阴影因子以后由 M15 乘到对应灯的漫反射/高光贡献上，环境光是否受影响要另行约定 |
+| M15 阴影比较（含 depth bias） | 已由 `shadowVisibility` 实现：用同一光源相机投影世界点、按世界距离和 `ShadowBias` 与 `LightDepthMap` 比较，返回 0/1 可见性；详见 [M15 接口说明](M15-shadow-comparison-api.md) |
+| M13 局部光照 | 本层不改 `shadePoint`；M15 的 `shadePointShadowed` 把阴影因子乘到绑定灯的漫反射/高光贡献上，环境光和其他灯不变 |
 | 多灯 | 为每盏需要阴影的灯分别调用 `renderLightDepthMap`，各自保存 `LightDepthMap` 和自己的 `lightCamera`；本层不管理灯数组或阴影权重 |
 | 场景实例 | 可见实例和变换已从 `Scene` 读取；不可见、无效 mesh 自动跳过。材质、贴图和 `castsShadow` 不在本层的判断里 |
 | 显示与调试 | 用 `std::isfinite(depthAt(x,y))` 找到有效像素，再按本页的 `1 - t` 灰度映射显示；不要直接把 `+inf` 当像素颜色 |
@@ -222,6 +222,8 @@ M14: light depth map 960x540, 336383 pixels written
 
 截图：![M14 光源深度图](../images/m14-light-depth-map.png)。通过桌面操作验证单次 `Esc` 能关闭窗口，之后进程退出、标准错误为空；本轮未读取进程退出码，也未独立验证标题栏关闭按钮。
 
+> 当前窗口已更新：M15 于 2026-12-30 接入后，`showroom.exe` 标题为 `Mini 3D Showroom - M15 - Shadow Comparison`，显示三球在蓝灰地板上的彩色阴影画面；验证与截图见 [M15 接口说明](M15-shadow-comparison-api.md)。
+
 ## 7. 自测问题
 
 1. `LightDepthMap` 保存的是哪一个空间的深度？为什么不是 `Fragment::depth`？
@@ -246,4 +248,4 @@ M14: light depth map 960x540, 336383 pixels written
    参考：M8 先裁近/远及侧面，所以跨 near 的几何还能正确写入可见段；M9 用屏幕有向面积剔除背向与退化面，所以单面几何背对光源时不写；M10 保证像素中心覆盖、透视校正世界位置和一致的行主序坐标。
 
 8. 为什么说 M14 已经完成，但还没有“阴影”？
-   参考：本层只生成并保存从灯眼看见的第一层表面距离；没有读取这张图与当前表面深度做比较，没有 bias，也没有生成可见性因子或修改光照。阴影比较是 M15 的内容。
+    参考：本层只生成并保存从灯眼看见的第一层表面距离；没有读取这张图与当前表面深度做比较，没有 bias，也没有生成可见性因子或修改光照。阴影比较由 M15 的 `shadowVisibility` 与 `shadePointShadowed` 完成，见 [M15 接口说明](M15-shadow-comparison-api.md)。

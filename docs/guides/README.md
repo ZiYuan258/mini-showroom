@@ -22,8 +22,9 @@
 | M12 纹理采样 | 课程内容 | [M12-texture-api.md](M12-texture-api.md) | `Texture::sample`、透视校正 `Fragment::texCoord`、v 方向、repeat、alpha 边界（已实现，24 项测试） |
 | M13 局部光照 | 课程内容 | [M13-lighting-api.md](M13-lighting-api.md) | `shadePoint`、`faceNormal`、`shadeFlat`、Flat/Gouraud/Phong、Blinn–Phong 高光（已实现，23 项测试） |
 | M14 光源深度图 | 课程内容 | [M14-light-depth-map-api.md](M14-light-depth-map-api.md) | `LightDepthMap`、`renderLightDepthMap`、`+inf` 空像素、光源相机与世界距离（已实现，24 项测试） |
+| M15 阴影比较 | 课程内容 | [M15-shadow-comparison-api.md](M15-shadow-comparison-api.md) | `ShadowBias`、`shadowVisibility`、`ShadowBinding`、`shadePointShadowed`、只遮蔽绑定灯直接光（已实现，18 项测试） |
 
-> M6–M14 已实现并核对签名；后续 M15 阴影比较等，做到时各补一份。M7–M10 的阶段算法在 `src/render/`，跨阶段共享类型集中在 `src/render/PipelineTypes.h`；M13 的 `Lighting.*` 在独立的 `src/shading/`；M14 的 `LightDepthMap.*` 在独立的 `src/shadow/`，只生成光源深度图，M15 的阴影比较尚未实现。测试源码按模块放在 `tests/<模块>/`，布局见 [tests/README.md](../../tests/README.md)。
+> M6–M15 已实现并核对签名；后续模块做到时各补一份。M7–M10 的阶段算法在 `src/render/`，跨阶段共享类型集中在 `src/render/PipelineTypes.h`；M13 的 `Lighting.*` 在独立的 `src/shading/`，M15 在其中追加 `shadePointShadowed`；M14 的 `LightDepthMap.*` 与 M15 的 `Shadow.*` 在 `src/shadow/`，前者生成光源深度图，后者做深度比较、偏置和可见性判断。测试源码按模块放在 `tests/<模块>/`，布局见 [tests/README.md](../../tests/README.md)。
 
 ## 怎么用这些文档
 
