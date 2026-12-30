@@ -18,6 +18,7 @@
 | `lighting/` | M13 局部光照 | `lighting_tests` | 23 |
 | `shadow_map/` | M14 光源深度图 | `shadow_map_tests` | 24 |
 | `shadow/` | M15 阴影比较与局部阴影光照 | `shadow_tests` | 18 |
+| `room/` | M16 房间几何 | `room_tests` | 18 |
 | `common/` | 共用的测试辅助代码 | — | `console_utf8.h` |
 
 - 每个测试目标由 `main` 入口和检查实现两个 `.cpp` 组成；M1 历史较短，仍合在 `math/unit_tests.cpp` 一个文件里，目标名也保留为 `unit_tests`。
@@ -42,4 +43,4 @@ cmake --build --preset debug
 echo $LASTEXITCODE
 ```
 
-各目标当前预期为 13 / 19 / 32 / 51 / 39 / 49 / 94 / 61 / 34 / 30 / 24 / 23 / 24 / 18 项 `[PASS]`，合计 511 项；最后一行 `ALL PASSED (0 failure(s))`，退出码 0。完整命令和回归说明见仓库根 [README](../README.md#测试)。
+各目标当前预期为 13 / 19 / 32 / 51 / 39 / 49 / 94 / 61 / 34 / 30 / 24 / 23 / 24 / 18 / 18 项 `[PASS]`，合计 529 项；最后一行 `ALL PASSED (0 failure(s))`，退出码 0。完整命令和回归说明见仓库根 [README](../README.md#测试)。

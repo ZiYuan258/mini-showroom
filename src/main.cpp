@@ -2,6 +2,7 @@
 #include "core/framebuffer/Framebuffer.h"
 #include "core/math/Mat4.h"
 #include "geometry/Mesh.h"
+#include "geometry/Room.h"
 #include "render/Backface.h"
 #include "render/Clip.h"
 #include "render/Raster.h"
@@ -32,30 +33,6 @@ namespace
                 std::lround(std::clamp(v, 0.0F, 1.0F) * 255.0F));
         };
         return {channel(c.x), channel(c.y), channel(c.z), 255};
-    }
-
-    Mesh floorMesh()
-    {
-        Mesh mesh;
-        mesh.materials.push_back({"floor", {}, {}, {0.50F, 0.56F, 0.64F}, {0.12F, 0.12F, 0.12F}, 24.0F, 1.0F, false});
-        const Vec3 a{-8.0F, -1.0F, -8.0F};
-        const Vec3 b{-8.0F, -1.0F, 8.0F};
-        const Vec3 c{8.0F, -1.0F, 8.0F};
-        const Vec3 d{8.0F, -1.0F, -8.0F};
-        for (const std::array<Vec3, 3> &tri : {std::array<Vec3, 3>{a, b, c},
-                                               std::array<Vec3, 3>{a, c, d}})
-        {
-            Face face;
-            for (int i = 0; i < 3; ++i)
-            {
-                face.vertices[i].position = tri[i];
-                face.vertices[i].normal = {0.0F, 1.0F, 0.0F};
-                face.vertices[i].hasNormal = true;
-            }
-            face.materialIndex = 0;
-            mesh.faces.push_back(face);
-        }
-        return mesh;
     }
 
     Vec3 spherePoint(float theta, float phi)
@@ -108,6 +85,16 @@ namespace
         return mesh;
     }
 
+    const Material &materialForFace(const Mesh &mesh, const Face &face)
+    {
+        if (face.materialIndex >= 0 &&
+            static_cast<std::size_t>(face.materialIndex) < mesh.materials.size())
+        {
+            return mesh.materials[static_cast<std::size_t>(face.materialIndex)];
+        }
+        return mesh.materials[0];
+    }
+
     std::size_t drawScene(Framebuffer &framebuffer, const Scene &scene,
                           const LightDepthMap &shadowMap, const Camera &lightCamera,
                           bool shadowsEnabled)
@@ -116,7 +103,7 @@ namespace
         binding.lightIndex = 0;
         binding.lightCamera = lightCamera;
         binding.map = &shadowMap;
-        binding.bias = ShadowBias{};
+        binding.bias = ShadowBias{0.05F, 0.10F};
 
         const Mat4 viewProjection = scene.camera.projectionMatrix() * scene.camera.viewMatrix();
         std::size_t shadedFragments = 0;
@@ -134,6 +121,7 @@ namespace
             const Mat4 mvp = viewProjection * instance.transform;
             for (const Face &face : mesh->faces)
             {
+                const Material &material = materialForFace(*mesh, face);
                 ClipTriangle triangle;
                 for (int i = 0; i < 3; ++i)
                 {
@@ -165,7 +153,6 @@ namespace
                         screen, kWidth, kHeight,
                         [&](const Fragment &fragment)
                         {
-                            const Material &material = mesh->materials[0];
                             const Vec3 normal = normalize(fragment.normal);
                             const Vec3 lit = shadowsEnabled
                                                  ? shadePointShadowed(fragment.worldPosition, normal, material.diffuse,
@@ -188,53 +175,40 @@ namespace
 
 int main()
 {
+    const RoomSpec room{12.0F, 5.0F, 12.0F};
     Scene scene;
-    scene.camera.eye = {0.0F, 1.8F, 8.3F};
-    scene.camera.target = {0.0F, -0.25F, 0.0F};
-    scene.camera.fovYRadians = 45.0F * kPi / 180.0F;
-    scene.ambient = {0.14F, 0.16F, 0.18F};
-    scene.background = {0.035F, 0.045F, 0.065F};
+    scene.camera.eye = {0.0F, 2.15F, 5.3F};
+    scene.camera.target = {0.0F, 1.55F, -2.5F};
+    scene.camera.fovYRadians = 55.0F * kPi / 180.0F;
+    scene.ambient = {0.16F, 0.17F, 0.19F};
+    scene.background = {0.02F, 0.025F, 0.035F};
 
     Light keyLight;
-    keyLight.position = {-4.0F, 5.0F, 6.0F};
+    keyLight.position = {-2.6F, 4.2F, 3.3F};
+    keyLight.color = {1.0F, 0.96F, 0.90F};
+    keyLight.intensity = 1.15F;
     keyLight.castsShadow = true;
     scene.lights.push_back(keyLight);
 
-    scene.addMesh(floorMesh());
-    scene.addInstance({"floor", 0, Mat4::identity(), true});
+    const std::size_t roomIndex = scene.addMesh(makeRoomMesh(room));
+    scene.addInstance({"room", roomIndex, Mat4::identity(), true});
     const std::size_t sphereMeshIndex = scene.addMesh(sphereMesh());
     for (float x : {-2.4F, 0.0F, 2.4F})
     {
-        scene.addInstance({"sphere", sphereMeshIndex, Mat4::translation({x, 0.0F, 0.0F}), true});
+        scene.addInstance({"sphere", sphereMeshIndex, Mat4::translation({x, 1.0F, 0.0F}), true});
     }
 
     Camera lightCamera = scene.camera;
     lightCamera.eye = keyLight.position;
-    lightCamera.target = {0.0F, 0.0F, 0.0F};
-    lightCamera.fovYRadians = 55.0F * kPi / 180.0F;
-    lightCamera.nearZ = 0.5F;
-    lightCamera.farZ = 25.0F;
+    lightCamera.target = {0.0F, 1.2F, -1.0F};
+    lightCamera.fovYRadians = 100.0F * kPi / 180.0F;
+    lightCamera.nearZ = 0.1F;
+    lightCamera.farZ = 30.0F;
     const LightDepthMap shadowMap = renderLightDepthMap(scene, lightCamera, kShadowSize, kShadowSize);
 
     Framebuffer framebuffer(kWidth, kHeight);
     framebuffer.clear(toColor32(scene.background));
     const std::size_t shadedFragments = drawScene(framebuffer, scene, shadowMap, lightCamera, true);
-    Framebuffer unshadowed(kWidth, kHeight);
-    unshadowed.clear(toColor32(scene.background));
-    drawScene(unshadowed, scene, shadowMap, lightCamera, false);
-    std::size_t changedPixels = 0;
-    for (int y = 0; y < kHeight; ++y)
-    {
-        for (int x = 0; x < kWidth; ++x)
-        {
-            const Color32 a = framebuffer.pixel(x, y);
-            const Color32 b = unshadowed.pixel(x, y);
-            if (a.r != b.r || a.g != b.g || a.b != b.b)
-            {
-                ++changedPixels;
-            }
-        }
-    }
     std::size_t shadowPixels = 0;
     for (int y = 0; y < shadowMap.height(); ++y)
     {
@@ -246,13 +220,15 @@ int main()
             }
         }
     }
-    std::printf("M15: shadow map %dx%d, %zu pixels written\n", kShadowSize, kShadowSize,
-                shadowPixels);
-    std::printf("M15: shadows active, %zu shaded fragments, %zu pixels differ from no-shadow\n",
-                shadedFragments, changedPixels);
+    const Mesh *roomMesh = scene.mesh(roomIndex);
+    std::printf("M16: room %.1f x %.1f x %.1f, %zu triangles, %zu materials\n",
+                room.width, room.height, room.depth, roomMesh->faces.size(),
+                roomMesh->materials.size());
+    std::printf("M16: scene %zu triangles, %zu shaded fragments, %zu shadow pixels written\n",
+                scene.totalTriangles(), shadedFragments, shadowPixels);
     std::fflush(stdout);
 
-    Viewport viewport(kWidth, kHeight, "Mini 3D Showroom - M15 - Shadow Comparison");
+    Viewport viewport(kWidth, kHeight, "Mini 3D Showroom - M16 - Room Shell");
     viewport.run(framebuffer);
     return 0;
 }
