@@ -36,6 +36,7 @@ add_library(showroom_core STATIC
     src/raytrace/Intersect.cpp
     src/raytrace/RayScene.cpp
     src/raytrace/RayLighting.cpp
+    src/raytrace/RayIndirect.cpp
 )
 target_include_directories(showroom_core PUBLIC src)
 target_link_libraries(showroom_core PUBLIC stb_image)
@@ -162,6 +163,17 @@ add_executable(ray_direct_preview tests/ray/ray_direct_preview.cpp)
 target_link_libraries(ray_direct_preview PRIVATE showroom_core)
 target_compile_definitions(ray_direct_preview PRIVATE SHOWROOM_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets")
 
+add_executable(ray_indirect_tests
+    tests/ray_indirect/ray_indirect_main.cpp
+    tests/ray_indirect/ray_indirect_tests.cpp)
+target_link_libraries(ray_indirect_tests PRIVATE showroom_core)
+target_include_directories(ray_indirect_tests PRIVATE tests/common)
+target_compile_definitions(ray_indirect_tests PRIVATE SHOWROOM_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets")
+
+add_executable(ray_indirect_preview tests/ray/ray_indirect_preview.cpp)
+target_link_libraries(ray_indirect_preview PRIVATE showroom_core)
+target_compile_definitions(ray_indirect_preview PRIVATE SHOWROOM_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets")
+
 if(MSVC)
     target_compile_options(showroom_core PRIVATE /W4 /utf-8)
     target_compile_options(showroom PRIVATE /W4 /utf-8)
@@ -189,6 +201,8 @@ if(MSVC)
     target_compile_options(ray_preview PRIVATE /W4 /utf-8)
     target_compile_options(ray_lighting_tests PRIVATE /W4 /utf-8)
     target_compile_options(ray_direct_preview PRIVATE /W4 /utf-8)
+    target_compile_options(ray_indirect_tests PRIVATE /W4 /utf-8)
+    target_compile_options(ray_indirect_preview PRIVATE /W4 /utf-8)
 else()
     target_compile_options(showroom_core PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(showroom PRIVATE -Wall -Wextra -Wpedantic)
@@ -216,4 +230,6 @@ else()
     target_compile_options(ray_preview PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(ray_lighting_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(ray_direct_preview PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(ray_indirect_tests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(ray_indirect_preview PRIVATE -Wall -Wextra -Wpedantic)
 endif()
