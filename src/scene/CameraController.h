@@ -32,6 +32,7 @@ struct RoamInput
     bool tourNext = false;     // N：跳到下一停靠点并暂停（脉冲）
     bool tourPrevious = false; // B：跳到上一停靠点并暂停（脉冲）
     int stopSlot = -1;         // 1–8：直接回到指定停靠点并暂停（脉冲，-1 表示无）
+    bool mapToggle = false;    // M：显示 / 隐藏二维导航小地图（脉冲）
 };
 
 struct CameraRoamSettings

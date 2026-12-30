@@ -23,6 +23,7 @@
 | `exhibit/` | M18 角座、挡光板与展品摆放 | `exhibit_tests` | 25 |
 | `camera/` | M19 相机漫游与键盘观察 | `camera_tests` | 33 |
 | `tour/` | M20 Bézier 样条参观路线与停靠控制 | `tour_tests` | 57 |
+| `minimap/` | M21 二维导航小地图与 CPU 二维绘制 | `minimap_tests` | 59 |
 | `common/` | 共用的测试辅助代码 | — | `console_utf8.h` |
 
 - 每个测试目标由 `main` 入口和检查实现两个 `.cpp` 组成；M1 历史较短，仍合在 `math/unit_tests.cpp` 一个文件里，目标名也保留为 `unit_tests`。
@@ -31,6 +32,7 @@
 - M18 的 `exhibit_tests` 和演示程序 `showroom` 都读取真实 OBJ；两个目标都需要 `SHOWROOM_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets"`，只给测试目标加宏会导致 `showroom` 编译失败。
 - M19 的 `camera_tests` 只测试纯 CPU 的 `CameraController`，不创建窗口、不依赖 freeglut 或素材文件；`Viewport` 的按键消息与定时器属于窗口层，由实际运行验收覆盖。
 - M20 的 `tour_tests` 只测试纯 CPU 的 `TourRoute` 与 `TourPlayer`，不创建窗口、不依赖 freeglut 或素材文件；T/空格/N/B/1–8/R 的窗口脉冲采集由实际运行验收覆盖。
+- M21 的 `minimap_tests` 只测试纯 CPU 的 `Draw2D` 与 `Minimap`，在内存 `Framebuffer` 上检查裁剪/合成/图元/填充、布局、零深度写入、面板外零改动与相机/路线固定样本；`M` 按键的窗口脉冲采集由实际运行验收覆盖。
 
 新增一个模块的测试时，新建 `tests/<模块>/`，在该目录放入口和断言文件，再在根 `CMakeLists.txt` 添加目标并链接 `showroom_core`；需要 `console_utf8.h` 的目标加一行：
 
@@ -50,4 +52,4 @@ cmake --build --preset debug
 echo $LASTEXITCODE
 ```
 
-各目标当前预期为 13 / 19 / 32 / 51 / 39 / 49 / 94 / 61 / 34 / 30 / 24 / 23 / 24 / 18 / 18 / 23 / 25 / 33 / 57 项 `[PASS]`，合计 667 项；最后一行 `ALL PASSED (0 failure(s))`，退出码 0。完整命令和回归说明见仓库根 [README](../README.md#测试)。
+各目标当前预期为 13 / 19 / 32 / 51 / 39 / 49 / 94 / 61 / 34 / 30 / 24 / 23 / 24 / 18 / 18 / 23 / 25 / 33 / 57 / 59 项 `[PASS]`，合计 726 项；最后一行 `ALL PASSED (0 failure(s))`，退出码 0。完整命令和回归说明见仓库根 [README](../README.md#测试)。

@@ -61,6 +61,10 @@ namespace
             if (down)
                 input.tourPrevious = true;
             break;
+        case 'm':
+            if (down)
+                input.mapToggle = true;
+            break;
         case '1':
         case '2':
         case '3':
@@ -84,6 +88,7 @@ namespace
         input.tourNext = false;
         input.tourPrevious = false;
         input.stopSlot = -1;
+        input.mapToggle = false;
     }
 } // namespace
 

@@ -8,6 +8,7 @@
 #include "geometry/Mesh.h"
 #include "geometry/Room.h"
 #include "geometry/StageProps.h"
+#include "nav/Minimap.h"
 #include "nav/TourPlayer.h"
 #include "nav/TourRoute.h"
 #include "render/Backface.h"
@@ -216,6 +217,7 @@ int main()
     CameraController cameraController(scene.camera);
     TourPlayer tourPlayer(galleryTourRoute());
     bool tourMode = false;
+    bool showMinimap = true;
 
     Light keyLight;
     keyLight.position = {0.8F, 4.2F, 3.8F};
@@ -289,10 +291,19 @@ int main()
     framebuffer.clear(toColor32(scene.background));
     std::size_t shadedFragments =
         drawScene(framebuffer, scene, shadowMap, lightCamera, textures, true);
+    if (showMinimap)
+    {
+        drawGalleryMinimap(framebuffer, cameraController.pose(), tourMode, tourPlayer.currentStop());
+    }
     std::size_t renderedFrames = 1;
     const auto renderFrame = [&](float deltaSeconds, const RoamInput &input) -> bool
     {
         bool changed = false;
+        if (input.mapToggle)
+        {
+            showMinimap = !showMinimap;
+            changed = true;
+        }
         if (input.tourToggle)
         {
             tourMode = !tourMode;
@@ -323,6 +334,11 @@ int main()
         }
         framebuffer.clear(toColor32(scene.background));
         shadedFragments = drawScene(framebuffer, scene, shadowMap, lightCamera, textures, true);
+        if (showMinimap)
+        {
+            drawGalleryMinimap(framebuffer, cameraController.pose(), tourMode,
+                               +tourPlayer.currentStop());
+        }
         ++renderedFrames;
         return true;
     };
@@ -346,11 +362,15 @@ int main()
                 tourPlayer.settings().dwellSeconds, tourPlayer.settings().segmentSeconds);
     std::printf("M20: T tour/manual, Space pause, N/B or 1-%zu jump stop, R stop 1, Esc exit\n",
                 galleryTourRoute().stopCount());
+    std::printf("M21: minimap %dx%d, %zu stops, %d samples/segment, CPU line/circle/fill/clip\n",
+                kMinimapPanelSize, kMinimapPanelSize, galleryTourRoute().stopCount(),
+                kMinimapRouteSamplesPerSegment);
+    std::printf("M21: M toggles minimap (default on), Esc exit\n");
     std::printf("M19: scene %zu triangles, %zu shaded fragments, %zu shadow pixels written\n",
                 scene.totalTriangles(), shadedFragments, shadowPixels);
     std::fflush(stdout);
 
-    Viewport viewport(kWidth, kHeight, "Mini 3D Showroom - M20 - Tour Route");
+    Viewport viewport(kWidth, kHeight, "Mini 3D Showroom - M21 - Navigation Map");
     viewport.run(framebuffer, renderFrame);
     const CameraPose &pose = cameraController.pose();
     if (tourMode)
@@ -366,5 +386,8 @@ int main()
     std::printf("M19: camera exit at (%.2f, %.2f, %.2f), yaw %.1f deg, pitch %.1f deg, %zu frames rendered\n",
                 pose.eye.x, pose.eye.y, pose.eye.z, pose.yaw * 180.0F / kPi,
                 pose.pitch * 180.0F / kPi, renderedFrames);
+    std::printf("M21: minimap exit visible=%d, frames rendered %zu\n", showMinimap ? 1 : 0,
+                renderedFrames);
+
     return 0;
 }
