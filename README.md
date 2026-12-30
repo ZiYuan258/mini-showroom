@@ -6,15 +6,15 @@
 
 > **当前状态**
 >
-> Phase 0/1 已完成；M1 数学、M2 图像/纹理工具、M3 帧缓冲、M4 窗口显示、M5 OBJ/MTL 读取、M6 场景数据、M7 变换链、M8 视景体裁剪、M9 背面剔除、M10 三角形光栅化、M11 Z-Buffer 深度消隐、M12 纹理采样、M13 局部光照已完成。`unit_tests` 13 项、`image_tests` 19 项、`framebuffer_tests` 32 项、`mesh_tests` 51 项、`scene_tests` 39 项、`transform_tests` 49 项、`clip_tests` 94 项、`winding_tests` 61 项、`raster_tests` 34 项、`depth_tests` 30 项、`texture_raster_tests` 24 项、`lighting_tests` 23 项，共 469 项全部通过。freeglut 窗口和 9 件文物素材已经就绪，M13 三球局部光照调试图已接入，尚未接入展厅模型、阴影、场景配置与最终渲染。
+> Phase 0/1 已完成；M1 数学、M2 图像/纹理工具、M3 帧缓冲、M4 窗口显示、M5 OBJ/MTL 读取、M6 场景数据、M7 变换链、M8 视景体裁剪、M9 背面剔除、M10 三角形光栅化、M11 Z-Buffer 深度消隐、M12 纹理采样、M13 局部光照、M14 光源深度图已完成。`unit_tests` 13 项、`image_tests` 19 项、`framebuffer_tests` 32 项、`mesh_tests` 51 项、`scene_tests` 39 项、`transform_tests` 49 项、`clip_tests` 94 项、`winding_tests` 61 项、`raster_tests` 34 项、`depth_tests` 30 项、`texture_raster_tests` 24 项、`lighting_tests` 23 项、`shadow_map_tests` 24 项，共 493 项全部通过。freeglut 窗口和 9 件文物素材已经就绪，当前窗口是 M14 光源深度图调试画面；尚未接入展厅模型、阴影比较（M15）、场景配置与最终渲染。
 >
-> 现在运行程序会打开一个 960×540 的窗口，标题 `Mini 3D Showroom - M13 - Lighting`，深蓝黑背景上并排三个铜色球：左侧 Flat 着色保留十二环面片和方块高光，中间 Gouraud 着色有平滑过渡但高光较散，右侧 Phong 着色在片元内重新计算光照、高光更集中。运行后按 `Esc` 或关闭窗口按钮退出。
+> 现在运行程序会打开一个 960×540 的窗口，标题 `Mini 3D Showroom - M14 - Light Depth Map`，显示从光源位置看下去的一片灰色地板和三个灰色球：近处更亮、远处更暗，未覆盖区域是深色背景。画面是光源深度图本身，不是带阴影的最终颜色图。运行后按 `Esc` 或关闭窗口按钮退出。
 >
-> M8 在齐次裁剪空间用六平面 Sutherland–Hodgman 切边，交点同时插值 `clip` 和属性（世界位置、颜色、UV、法向），再由 `projectPolygon` 用 M7 的同一除法与视口映射得到屏幕三角形。M9 以屏幕 `x` 向右、`y` 向下的两倍有向面积区分 `Front`（负）/ `Back`（正）/ `Degenerate`（零），支持 `Back/Front/None` 与是否剔除退化。M10 接收 M9 保留的 `ScreenTriangle`，按像素中心覆盖、左上规则去重、屏幕重心坐标和 `1/w` 透视校正，生成带深度、世界位置、颜色、UV、法向的 `Fragment`。M11 把 `Fragment` 接到 M3 的 `depthTestAndWrite`，M12 在深度测试前用 `Fragment::texCoord` 调用 `Texture::sample`，把 texel 的 RGB 转成 `Color32`。M13 用世界位置、法向与视线方向计算环境光、漫反射和 Blinn–Phong 高光，比较 Flat（面法向与质心颜色）、Gouraud（顶点光照后插值）和 Phong（片元法向重新归一化后逐片元光照）；本阶段不做阴影、距离衰减、gamma 或 alpha 混合。
+> M8 在齐次裁剪空间用六平面 Sutherland–Hodgman 切边，交点同时插值 `clip` 和属性（世界位置、颜色、UV、法向），再由 `projectPolygon` 用 M7 的同一除法与视口映射得到屏幕三角形。M9 以屏幕 `x` 向右、`y` 向下的两倍有向面积区分 `Front`（负）/ `Back`（正）/ `Degenerate`（零），支持 `Back/Front/None` 与是否剔除退化。M10 接收 M9 保留的 `ScreenTriangle`，按像素中心覆盖、左上规则去重、屏幕重心坐标和 `1/w` 透视校正，生成带深度、世界位置、颜色、UV、法向的 `Fragment`。M11 把 `Fragment` 接到 M3 的 `depthTestAndWrite`，M12 在深度测试前用 `Fragment::texCoord` 调用 `Texture::sample`，把 texel 的 RGB 转成 `Color32`。M13 用世界位置、法向与视线方向计算环境光、漫反射和 Blinn–Phong 高光，比较 Flat（面法向与质心颜色）、Gouraud（顶点光照后插值）和 Phong（片元法向重新归一化后逐片元光照）；本阶段不做阴影、距离衰减、gamma 或 alpha 混合。M14 用独立的光源相机重走 M7–M10：裁剪、投影、背面剔除、光栅化后，把每个可见片元所在世界位置到灯眼的欧氏距离写进 `LightDepthMap`，空像素为 `+inf`，只接受严格更近的写入；本阶段不做阴影比较、bias 或 PCF。
 >
-> `src/core/math/` 提供 `Vec2/Vec3/Vec4/Mat4`、点/方向/通用齐次变换、列主序矩阵、平移/缩放/旋转、透视投影和 `lookAt`；`src/core/image/` 提供 JPG/PNG 解码与最近邻纹理采样；`src/core/framebuffer/` 提供颜色缓冲 + 深度缓冲（Z-Buffer 深度测试，`z_ndc` 越小越近，初值 2.0）；`src/geometry/` 提供 OBJ/MTL 读取（三张表 + 面表、四种 `f` 写法、`usemtl` 多材质）；`src/scene/` 提供相机、灯光、物体实例和场景容器；`src/render/` 提供 M7 的模型/视图/投影与屏幕映射、M8 的六平面裁剪、属性插值与扇形投影、M9 的屏幕绕序背面剔除和统计，以及 M10 的像素覆盖与透视校正插值，跨阶段共享类型集中在 `render/PipelineTypes.h`；`src/shading/` 提供 M13 的 `shadePoint`、`faceNormal` 与 `shadeFlat`；`src/app/` 提供 `Viewport`（freeglut 窗口、键鼠事件、把 `Framebuffer` 显示到窗口）。测试命令见“构建与运行 → 测试”；下一步是 M14 光源深度图。
+> `src/core/math/` 提供 `Vec2/Vec3/Vec4/Mat4`、点/方向/通用齐次变换、列主序矩阵、平移/缩放/旋转、透视投影和 `lookAt`；`src/core/image/` 提供 JPG/PNG 解码与最近邻纹理采样；`src/core/framebuffer/` 提供颜色缓冲 + 深度缓冲（Z-Buffer 深度测试，`z_ndc` 越小越近，初值 2.0）；`src/geometry/` 提供 OBJ/MTL 读取（三张表 + 面表、四种 `f` 写法、`usemtl` 多材质）；`src/scene/` 提供相机、灯光、物体实例和场景容器；`src/render/` 提供 M7 的模型/视图/投影与屏幕映射、M8 的六平面裁剪、属性插值与扇形投影、M9 的屏幕绕序背面剔除和统计，以及 M10 的像素覆盖与透视校正插值，跨阶段共享类型集中在 `render/PipelineTypes.h`；`src/shading/` 提供 M13 的 `shadePoint`、`faceNormal` 与 `shadeFlat`；`src/shadow/` 提供 M14 的 `LightDepthMap` 与 `renderLightDepthMap`；`src/app/` 提供 `Viewport`（freeglut 窗口、键鼠事件、把 `Framebuffer` 显示到窗口）。测试命令见“构建与运行 → 测试”；下一步是 M15 阴影比较。
 >
-> 场景素材（9 件带自带基色贴图的历史文物风格 OBJ，其中油灯含玻璃/火焰透明材质；另有 2 张 CC0 场景纹理）已下载、转换、预览校验，见 [assets/README.md](assets/README.md)。纹理解码、帧缓冲、窗口显示、OBJ/MTL 读取、三角形光栅化、Z-Buffer、纹理采样与局部光照演示已接入；阴影、场景配置和实验尚未实现。
+> 场景素材（9 件带自带基色贴图的历史文物风格 OBJ，其中油灯含玻璃/火焰透明材质；另有 2 张 CC0 场景纹理）已下载、转换、预览校验，见 [assets/README.md](assets/README.md)。纹理解码、帧缓冲、窗口显示、OBJ/MTL 读取、三角形光栅化、Z-Buffer、纹理采样、局部光照与光源深度图演示已接入；阴影比较（M15）、场景配置和实验尚未实现。
 
 ## 项目目标
 
@@ -63,6 +63,7 @@
 | M11 Z-Buffer | [M11-zbuffer-api.md](docs/guides/M11-zbuffer-api.md) |
 | M12 纹理采样 | [M12-texture-api.md](docs/guides/M12-texture-api.md) |
 | M13 局部光照 | [M13-lighting-api.md](docs/guides/M13-lighting-api.md) |
+| M14 光源深度图 | [M14-light-depth-map-api.md](docs/guides/M14-light-depth-map-api.md) |
 
 ## 计划实现的功能
 
@@ -129,7 +130,7 @@ PBL/
 ├── docs/                     # 开发日志与交付文档
 │   ├── DEVLOG.md             # 开发日志索引（每条记录在 devlog/ 下）
 │   ├── devlog/               # 逐条开发记录：YYYY-MM-DD-NN.md
-│   ├── guides/               # 模块接口说明：README 索引 + M1–M13 实际接口
+│   ├── guides/               # 模块接口说明：README 索引 + M1–M14 实际接口
 │   └── images/
 │       ├── showroom-topview-plan.png    # 场景俯视规划图（程序绘制）
 │       ├── m7-wireframe.png  # M7 线框三角形验收截图
@@ -138,13 +139,14 @@ PBL/
 │       ├── m10-raster-triangle.png       # M10 透视校正填充三角形截图
 │       ├── m11-zbuffer.png                # M11 Z-Buffer 遮挡截图
 │       ├── m12-texture-quad.png           # M12 纹理四边形截图
-│       └── m13-lighting.png               # M13 Flat/Gouraud/Phong 三球截图
+│       ├── m13-lighting.png               # M13 Flat/Gouraud/Phong 三球截图
+│       └── m14-light-depth-map.png        # M14 光源视角灰度深度图截图
 ├── experiments/
 │   ├── exp1_clip/            # 实验 1：近裁剪与纹理
 │   ├── exp2_shadow/          # 实验 2：阴影可见性
 │   └── exp3_indirect/        # 实验 3：一次间接光
 ├── src/
-│   ├── main.cpp              # 程序入口：M13 三球局部光照调试显示
+│   ├── main.cpp              # 程序入口：M14 光源深度图调试显示
 │   ├── app/
 │   │   └── Viewport.h/.cpp   # freeglut 窗口、键鼠、CPU 帧缓冲 → 窗口像素（已完成）
 │   ├── core/
@@ -155,6 +157,7 @@ PBL/
 │   ├── scene/                # 相机、灯光、物体实例、场景状态（已完成）
 │   ├── render/               # M7 变换、M8 裁剪、M9 背面剔除、M10 光栅化已完成；共享类型在 PipelineTypes.h
 │   ├── shading/              # M13 局部光照：环境光、漫反射、Blinn–Phong 高光（已完成）
+│   ├── shadow/               # M14 光源深度图：LightDepthMap 与场景深度渲染（已完成）
 │   ├── raytrace/             # 射线求交、直接光照、一次间接光（规划）
 │   ├── nav/                  # 漫游控制、参观路线、二维导航图（规划）
 │   └── experiment/           # 对照实验的控制与记录钩子（规划）
@@ -171,7 +174,8 @@ PBL/
 │   ├── raster/               # M10 三角形光栅化
 │   ├── depth/                # M11 Z-Buffer 集成
 │   ├── texture_raster/       # M12 纹理采样与 UV 集成
-│   └── lighting/             # M13 局部光照
+│   ├── lighting/             # M13 局部光照
+│   └── shadow_map/           # M14 光源深度图
 ├── third_party/
 │   ├── CMakeLists.txt        # 第三方库接入配置
 │   ├── freeglut/             # freeglut 3.8.0 源码与许可证
@@ -185,7 +189,7 @@ PBL/
 └── .gitignore
 ```
 
-`src/render/` 目前已有 M7 的 `Transform.*`、M8 的 `Clip.*`、M9 的 `Backface.*`、M10 的 `Raster.*`，以及跨阶段共享数据类型 `PipelineTypes.h`。M11 的深度测试接在 `src/main.cpp` + `Framebuffer::depthTestAndWrite`，M12 的采样接在 `src/main.cpp` + `Texture::sample`，M13 的局部光照在 `src/shading/Lighting.*` 并由 `src/main.cpp` 接进裁剪、背面剔除、光栅化和深度测试；没有重复实现深度缓冲或采样器。`src/` 下除已完成模块之外的目录和 `assets/scenes/` 目前是空的（规划中），Git 不跟踪空目录；等对应文件加入后会自动进入版本库。测试入口已按模块整理到 `tests/<模块>/`，目录对应关系与新增测试的放置规则见 [tests/README.md](tests/README.md)。
+`src/render/` 目前已有 M7 的 `Transform.*`、M8 的 `Clip.*`、M9 的 `Backface.*`、M10 的 `Raster.*`，以及跨阶段共享数据类型 `PipelineTypes.h`。M11 的深度测试接在 `src/main.cpp` + `Framebuffer::depthTestAndWrite`，M12 的采样接在 `src/main.cpp` + `Texture::sample`，M13 的局部光照在 `src/shading/Lighting.*` 并由 `src/main.cpp` 接进裁剪、背面剔除、光栅化和深度测试；没有重复实现深度缓冲或采样器。M14 的 `src/shadow/LightDepthMap.*` 用独立光源相机复用同一套 M7–M10 管线把世界距离写入 `LightDepthMap`；它不复用 M3 帧缓冲，因为存储的是光源欧氏距离而不是 NDC 深度。`src/` 下除已完成模块之外的目录和 `assets/scenes/` 目前是空的（规划中），Git 不跟踪空目录；等对应文件加入后会自动进入版本库。测试入口已按模块整理到 `tests/<模块>/`，目录对应关系与新增测试的放置规则见 [tests/README.md](tests/README.md)。
 
 ## 环境要求
 
@@ -246,7 +250,7 @@ cmake --preset release
 cmake --build --preset release
 ```
 
-运行后打开一个 960×540 的窗口，标题 `Mini 3D Showroom - M13 - Lighting`，显示 Flat / Gouraud / Phong 三个球（见上方当前状态）；按 `Esc` 或点窗口关闭按钮退出。
+运行后打开一个 960×540 的窗口，标题 `Mini 3D Showroom - M14 - Light Depth Map`，显示从光源位置看下去的地板与三个球的灰度深度图（见上方当前状态）；按 `Esc` 或点窗口关闭按钮退出。
 
 ### 测试
 
@@ -287,6 +291,9 @@ cmake --build --preset release
 # M13 局部光照（23 项）
 .\build\debug\lighting_tests.exe
 
+# M14 光源深度图（24 项）
+.\build\debug\shadow_map_tests.exe
+
 # Linux / macOS
 ./build/debug/unit_tests
 ./build/debug/image_tests
@@ -300,6 +307,7 @@ cmake --build --preset release
 ./build/debug/depth_tests
 ./build/debug/texture_raster_tests
 ./build/debug/lighting_tests
+./build/debug/shadow_map_tests
 ```
 
 `unit_tests` 覆盖 `Vec3` 的点积/叉积/长度/归一化、平移对点与方向的不同作用、绕 Y 轴旋转、透视投影的 `w = -z` 与深度映射、`lookAt` 的相机前方，以及矩阵乘法顺序；不依赖窗口和素材文件。
@@ -326,7 +334,9 @@ cmake --build --preset release
 
 `lighting_tests` 覆盖环境光乘漫反射、Lambert 余弦与法向归一化、背光与零强度跳过、多灯逐通道累加、Blinn–Phong 高光与 shininess 宽度、零长度视线/重合光源/退化法向的处理、逆时针面法向与 Flat 质心光照、距离不衰减和输出钳制（23 项）；不依赖窗口和素材文件。
 
-窗口显示没有自动截图测试：M7 的实际验收图为 ![M7 线框三角形](docs/images/m7-wireframe.png)；M8 的近平面裁剪线框为 ![M8 裁剪线框](docs/images/m8-clip-wireframe.png)；M9 的正面保留、背面参考轮廓与退化点标记为 ![M9 屏幕绕序线框](docs/images/m9-winding-wireframe.png)；M10 的透视校正填充三角形为 ![M10 填充三角形](docs/images/m10-raster-triangle.png)；M11 的绿色外圈与橙色内三角形为 ![M11 Z-Buffer 遮挡](docs/images/m11-zbuffer.png)；M12 的 8×8 朝向图四边形为 ![M12 纹理四边形](docs/images/m12-texture-quad.png)；M13 的三球局部光照为 ![M13 局部光照](docs/images/m13-lighting.png)。M12 验收实际运行 `showroom.exe`，控制台为 `triangle 1=72000`、`triangle 2=24000`、`total=96000`（片元/写入/采样同数）；通过桌面操作验证单次 `Esc` 能关闭窗口，未读取进程退出码。M13 窗口标题为 `Mini 3D Showroom - M13 - Lighting`，控制台输出 `M13: Flat / Gouraud / Phong spheres rendered`，截图中左球面片明显、中球平滑、右球高光集中；同样验证了单次 `Esc` 关闭窗口，未读取进程退出码，也未独立验证标题栏关闭按钮。
+`shadow_map_tests` 覆盖 `LightDepthMap` 的默认空图、尺寸、`clear`、非正边 resize、越界、负数/非有限深度拒绝、等深不覆盖、严格更近才覆盖、10×10 透视投影覆盖与中心/角像素距离、近四边形遮挡与绘制顺序无关、隐藏实例和无效 meshIndex 跳过、实例平移/缩放、视锥外与空场景/零尺寸、覆盖相机宽高比且不改调用者、跨 near 平面裁剪，以及保存的是世界距离而非 NDC z（24 项）；不依赖窗口和素材文件。
+
+窗口显示没有自动截图测试：M7 的实际验收图为 ![M7 线框三角形](docs/images/m7-wireframe.png)；M8 的近平面裁剪线框为 ![M8 裁剪线框](docs/images/m8-clip-wireframe.png)；M9 的正面保留、背面参考轮廓与退化点标记为 ![M9 屏幕绕序线框](docs/images/m9-winding-wireframe.png)；M10 的透视校正填充三角形为 ![M10 填充三角形](docs/images/m10-raster-triangle.png)；M11 的绿色外圈与橙色内三角形为 ![M11 Z-Buffer 遮挡](docs/images/m11-zbuffer.png)；M12 的 8×8 朝向图四边形为 ![M12 纹理四边形](docs/images/m12-texture-quad.png)；M13 的三球局部光照为 ![M13 局部光照](docs/images/m13-lighting.png)。M12 验收实际运行 `showroom.exe`，控制台为 `triangle 1=72000`、`triangle 2=24000`、`total=96000`（片元/写入/采样同数）；通过桌面操作验证单次 `Esc` 能关闭窗口，未读取进程退出码。M13 窗口标题为 `Mini 3D Showroom - M13 - Lighting`，控制台输出 `M13: Flat / Gouraud / Phong spheres rendered`，截图中左球面片明显、中球平滑、右球高光集中；同样验证了单次 `Esc` 关闭窗口，未读取进程退出码，也未独立验证标题栏关闭按钮。M14 的灰度光源深度图为 ![M14 光源深度图](docs/images/m14-light-depth-map.png)。M14 窗口标题为 `Mini 3D Showroom - M14 - Light Depth Map`，控制台输出 `M14: light depth map 960x540, 336383 pixels written`；截图中地板与三个球按到灯眼的距离从亮到暗变化，没有计入阴影比较。单次 `Esc` 后窗口进程退出，标准错误为空；未读取进程退出码，也未独立验证标题栏关闭按钮。
 
 如果重新配置时报缓存错误，删除 `build/debug`（被 `.gitignore` 忽略的构建目录）后重新执行 `cmake --preset debug`。
 
@@ -394,7 +404,7 @@ git diff --check
 - [x] Phase 2：M1 数学（13 项）、M2 图像/纹理（19 项）、M3 帧缓冲 / Z-Buffer（32 项）、M4 窗口显示、M5 OBJ/MTL 读取（51 项）、M6 场景数据（39 项）、M7 变换链（49 项）、M8 视景体裁剪（94 项）、M9 背面剔除（61 项）、M10 三角形光栅化（34 项）已完成
 - [x] Phase 3：M11 Z-Buffer 深度消隐（30 项，十套合计 422 项）
 - [x] Phase 4：M12 纹理采样（24 项）、M13 局部光照（23 项）已完成（十二套合计 469 项）
-- [ ] Phase 5：阴影深度图、可移动灯光和挡光物体
+- [ ] Phase 5：阴影比较、可移动灯光和挡光物体（M14 光源深度图 24 项已完成，十三套合计 493 项）
 - [ ] Phase 6：曲面生成、参观路线、二维导航图
 - [ ] Phase 7：CPU 光追、一次间接光
 - [ ] Phase 8：三个对照实验与记录
@@ -413,7 +423,7 @@ git diff --check
 | 曲线与自由曲面 | 待填写 | `src/geometry/`（后续） |
 | 场景与相机 | 待填写 | `src/scene/` |
 | 变换、裁剪与光栅化 | 待填写 | `src/render/` |
-| 光照、纹理与阴影 | 待填写 | `src/shading/`（M13）、`src/core/image/`、`src/render/`（阴影接入待做） |
+| 光照、纹理与阴影 | 待填写 | `src/shading/`（M13）、`src/shadow/`（M14 光源深度图）、`src/core/image/`、`src/render/`（M15 阴影接入待做） |
 | 光追与间接光 | 待填写 | `src/raytrace/` |
 | 漫游与二维导航 | 待填写 | `src/nav/` |
 | 实验与验证 | 待填写 | `src/experiment/`、`experiments/` |

@@ -2,7 +2,7 @@
 
 > 返回 [模块接口文档索引](README.md) ｜ 实现步骤与参考代码见教学工作区的 `pbl\plan\modules\M07-transform.md`
 >
-> **状态（2026-12-24）：已实现，已核对源码签名。** `src/render/Transform.h`、`Transform.cpp` 已加入 `showroom_core`；`transform_tests` 49 项通过。`showroom.exe` 显示 M7 线框等腰三角形调试图，不是 M8–M11 的裁剪、填充或深度。截图：[M7 线框验收图](../images/m7-wireframe.png)。
+> **状态（2026-12-24）：已实现，已核对源码签名。** `src/render/Transform.h`、`Transform.cpp` 已加入 `showroom_core`；`transform_tests` 49 项通过。`showroom.exe` 在这个模块完成时显示 M7 线框等腰三角形调试图；当前版本见 [接口文档索引](README.md)。截图：[M7 线框验收图](../images/m7-wireframe.png)。
 
 ---
 

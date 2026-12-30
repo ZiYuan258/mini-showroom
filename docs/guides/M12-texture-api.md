@@ -2,7 +2,7 @@
 
 > 返回 [接口文档索引](README.md) ｜ 背景与实现笔记见教学工作区 `pbl/plan/modules/M12-texture.md`
 >
-> **状态：已实现（2026-12-29）。** M2 的 `Texture` 负责 UV 环绕与采样，M10 的 `Fragment::texCoord` 已是透视校正后的 UV，M11 的 `depthTestAndWrite` 负责颜色/深度写入；M12 在 `src/main.cpp` 把三段接起来，并新增 `tests/texture_raster/` 的 24 项集成测试。实际运行 `texture_raster_tests` **24 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；M12 验收时十一套测试合计 446 项全过。验收时的 `showroom.exe` 是 8×8 朝向图四边形演示；当前版本已进入 M13，窗口改为三球局部光照演示，见 [M13 接口说明](M13-lighting-api.md)。**本层不做光照、不做透明混合、不做 gamma 转换或 mipmap。**
+> **状态：已实现（2026-12-29）。** M2 的 `Texture` 负责 UV 环绕与采样，M10 的 `Fragment::texCoord` 已是透视校正后的 UV，M11 的 `depthTestAndWrite` 负责颜色/深度写入；M12 在 `src/main.cpp` 把三段接起来，并新增 `tests/texture_raster/` 的 24 项集成测试。实际运行 `texture_raster_tests` **24 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；M12 验收时十一套测试合计 446 项全过。验收时的 `showroom.exe` 是 8×8 朝向图四边形演示；当前版本已进入 M14，窗口改为光源深度图演示，见 [M14 接口说明](M14-light-depth-map-api.md)。**本层不做光照、不做透明混合、不做 gamma 转换或 mipmap。**
 
 ## 1. 文件与角色
 

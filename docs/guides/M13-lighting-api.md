@@ -2,7 +2,7 @@
 
 > 返回 [接口文档索引](README.md) ｜ 背景与实现笔记见教学工作区 `pbl/plan/modules/M13-lighting.md`
 >
-> **状态：已实现（2026-12-29）。** 本层在 `src/shading/Lighting.cpp` 用世界位置、法向和材质参数计算环境光、漫反射、Blinn–Phong 高光；`src/main.cpp` 把结果接到现有裁剪、背面剔除、光栅化与深度写入链上，并新增 `tests/lighting/` 的 23 项单元测试。实际运行 `lighting_tests` **23 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；十二套测试合计 **469 项**全过。`showroom.exe` 当前是 Flat / Gouraud / Phong 三球演示。**本层不做阴影、距离衰减、gamma 转换或透明混合。**
+> **状态：已实现（2026-12-29）。** 本层在 `src/shading/Lighting.cpp` 用世界位置、法向和材质参数计算环境光、漫反射、Blinn–Phong 高光；`src/main.cpp` 把结果接到现有裁剪、背面剔除、光栅化与深度写入链上，并新增 `tests/lighting/` 的 23 项单元测试。实际运行 `lighting_tests` **23 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；M13 验收时十二套测试合计 **469 项**全过。`showroom.exe` 在 M13 验收时是 Flat / Gouraud / Phong 三球演示；M14 已把当前演示换成灰度光源深度图，见 [M14 接口说明](M14-light-depth-map-api.md)。**本层不做阴影、距离衰减、gamma 转换或透明混合。**
 
 ## 1. 文件与角色
 
@@ -212,7 +212,7 @@ echo $LASTEXITCODE
 
 合计 469 项。
 
-**窗口验证**：运行 `.\build\debug\showroom.exe` 打开逻辑尺寸 960×540 的窗口，标题 `Mini 3D Showroom - M13 - Lighting`。三球从左到右分别是 Flat（12 环面片明显、高光成方块）、Gouraud（颜色平滑但高光较散）、Phong（片元内重算法向，铜色球上有更集中的高光）。控制台实际输出：
+**窗口验证（M13 验收时）**：运行 `.\build\debug\showroom.exe` 打开逻辑尺寸 960×540 的窗口，标题 `Mini 3D Showroom - M13 - Lighting`。三球从左到右分别是 Flat（12 环面片明显、高光成方块）、Gouraud（颜色平滑但高光较散）、Phong（片元内重算法向，铜色球上有更集中的高光）。控制台实际输出：
 
 ```text
 M13: Flat / Gouraud / Phong spheres rendered

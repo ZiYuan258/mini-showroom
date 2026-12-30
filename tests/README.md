@@ -16,6 +16,7 @@
 | `depth/` | M11 Z-Buffer 集成 | `depth_tests` | 30 |
 | `texture_raster/` | M12 纹理采样与 UV | `texture_raster_tests` | 24 |
 | `lighting/` | M13 局部光照 | `lighting_tests` | 23 |
+| `shadow_map/` | M14 光源深度图 | `shadow_map_tests` | 24 |
 | `common/` | 共用的测试辅助代码 | — | `console_utf8.h` |
 
 - 每个测试目标由 `main` 入口和检查实现两个 `.cpp` 组成；M1 历史较短，仍合在 `math/unit_tests.cpp` 一个文件里，目标名也保留为 `unit_tests`。
@@ -40,4 +41,4 @@ cmake --build --preset debug
 echo $LASTEXITCODE
 ```
 
-各目标当前预期为 13 / 19 / 32 / 51 / 39 / 49 / 94 / 61 / 34 / 30 / 24 / 23 项 `[PASS]`，合计 469 项；最后一行 `ALL PASSED (0 failure(s))`，退出码 0。完整命令和回归说明见仓库根 [README](../README.md#测试)。
+各目标当前预期为 13 / 19 / 32 / 51 / 39 / 49 / 94 / 61 / 34 / 30 / 24 / 23 / 24 项 `[PASS]`，合计 493 项；最后一行 `ALL PASSED (0 failure(s))`，退出码 0。完整命令和回归说明见仓库根 [README](../README.md#测试)。

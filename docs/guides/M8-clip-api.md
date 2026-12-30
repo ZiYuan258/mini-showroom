@@ -2,7 +2,7 @@
 
 > 返回 [接口文档索引](README.md) ｜ 背景与实现笔记见教学工作区 `pbl/plan/modules/M08-clip.md`
 >
-> **状态：已实现（2026-12-25）。** 源码为 `src/render/Clip.h` / `Clip.cpp`，`Clip.cpp` 编入 `showroom_core`；`tests/clip/clip_main.cpp` + `tests/clip/clip_tests.cpp` 是 `clip_tests` 目标。实际运行 `clip_tests` **94 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；其余七套测试不回归。`showroom.exe` 在 M8 完成后曾是本文所述近平面线框调试图，现已进入 M9 背面剔除调试；后续模块见 [接口文档索引](README.md)。**这是工具/顶点层的接口，本身不包含 M9 背面剔除、M10 像素填充或 M11 深度测试。**
+> **状态：已实现（2026-12-25）。** 源码为 `src/render/Clip.h` / `Clip.cpp`，`Clip.cpp` 编入 `showroom_core`；`tests/clip/clip_main.cpp` + `tests/clip/clip_tests.cpp` 是 `clip_tests` 目标。实际运行 `clip_tests` **94 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；其余七套测试不回归。`showroom.exe` 在 M8 完成后曾是本文所述近平面线框调试图，现已进入 M14 光源深度图阶段；后续模块见 [接口文档索引](README.md)。**这是工具/顶点层的接口，本身不包含 M9 背面剔除、M10 像素填充或 M11 深度测试。**
 
 ## 1. 文件与类型
 

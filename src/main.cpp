@@ -1,10 +1,9 @@
 #include "app/Viewport.h"
 #include "core/framebuffer/Framebuffer.h"
-#include "render/Backface.h"
-#include "render/Clip.h"
-#include "shading/Lighting.h"
-#include "render/Raster.h"
+#include "core/math/Mat4.h"
+#include "geometry/Mesh.h"
 #include "scene/Scene.h"
+#include "shadow/LightDepthMap.h"
 
 #include <algorithm>
 #include <array>
@@ -19,23 +18,6 @@ namespace
     constexpr int kWidth = 960;
     constexpr int kHeight = 540;
 
-    enum class ShadingModel
-    {
-        Flat,
-        Gouraud,
-        Phong
-    };
-
-    Color32 toColor32(const Vec3 &c)
-    {
-        const auto channel = [](float v)
-        {
-            return static_cast<std::uint8_t>(
-                std::lround(std::clamp(v, 0.0F, 1.0F) * 255.0F));
-        };
-        return {channel(c.x), channel(c.y), channel(c.z), 255};
-    }
-
     struct SphereVertex
     {
         Vec3 position;
@@ -48,7 +30,7 @@ namespace
         std::vector<std::array<int, 3>> triangles;
     };
 
-    SphereMesh makeSphere(const Vec3 &center, float radius, int rings, int segments)
+    SphereMesh makeSphere(float radius, int rings, int segments)
     {
         SphereMesh mesh;
         const int columns = segments + 1;
@@ -61,7 +43,7 @@ namespace
             {
                 const float phi = 2.0F * kPi * static_cast<float>(j) / static_cast<float>(segments);
                 const Vec3 unit{sinTheta * std::cos(phi), cosTheta, sinTheta * std::sin(phi)};
-                mesh.vertices.push_back({center + unit * radius, unit});
+                mesh.vertices.push_back({unit * radius, unit});
             }
         }
         for (int i = 0; i < rings; ++i)
@@ -72,7 +54,6 @@ namespace
                 const int b = (i + 1) * columns + j;
                 const int c = b + 1;
                 const int d = a + 1;
-                // 从上往下看，逆时针绕序朝外；反面交给 M9 剔除。
                 mesh.triangles.push_back({a, d, b});
                 mesh.triangles.push_back({d, c, b});
             }
@@ -80,107 +61,107 @@ namespace
         return mesh;
     }
 
-    ClipVertex makeVertex(const Vec3 &position, const Vec3 &normal, const Vec3 &color,
-                          const Mat4 &viewProjection)
+    Mesh toMesh(const SphereMesh &sphere)
     {
-        ClipVertex vertex;
-        vertex.clip = transform(viewProjection, Vec4{position.x, position.y, position.z, 1.0F});
-        vertex.worldPosition = position;
-        vertex.color = color;
-        vertex.normal = normal;
-        vertex.hasNormal = true;
-        return vertex;
-    }
-
-    void drawSphere(Framebuffer &framebuffer, const Scene &scene, const Vec3 &center,
-                    ShadingModel model)
-    {
-        const SphereMesh mesh = makeSphere(center, 1.0F, 12, 24);
-        const Vec3 diffuse{0.86F, 0.46F, 0.20F};
-        const Vec3 specular{1.0F, 1.0F, 1.0F};
-        const float shininess = 48.0F;
-        const Mat4 viewProjection = scene.camera.projectionMatrix() * scene.camera.viewMatrix();
-
-        for (const std::array<int, 3> &indices : mesh.triangles)
+        Mesh mesh;
+        for (const std::array<int, 3> &tri : sphere.triangles)
         {
-            const SphereVertex &v0 = mesh.vertices[indices[0]];
-            const SphereVertex &v1 = mesh.vertices[indices[1]];
-            const SphereVertex &v2 = mesh.vertices[indices[2]];
-            Vec3 c0{1.0F, 1.0F, 1.0F};
-            Vec3 c1{1.0F, 1.0F, 1.0F};
-            Vec3 c2{1.0F, 1.0F, 1.0F};
-            if (model == ShadingModel::Flat)
+            Face face;
+            for (int i = 0; i < 3; ++i)
             {
-                c0 = shadeFlat(v0.position, v1.position, v2.position, diffuse, specular, shininess,
-                               scene);
-                c1 = c0;
-                c2 = c0;
+                const SphereVertex &source = sphere.vertices[tri[i]];
+                face.vertices[i].position = source.position;
+                face.vertices[i].normal = source.normal;
+                face.vertices[i].hasNormal = true;
             }
-            else if (model == ShadingModel::Gouraud)
-            {
-                c0 = shadePoint(v0.position, v0.normal, diffuse, specular, shininess, scene);
-                c1 = shadePoint(v1.position, v1.normal, diffuse, specular, shininess, scene);
-                c2 = shadePoint(v2.position, v2.normal, diffuse, specular, shininess, scene);
-            }
-
-            ClipTriangle input;
-            input.vertices = {makeVertex(v0.position, v0.normal, c0, viewProjection),
-                              makeVertex(v1.position, v1.normal, c1, viewProjection),
-                              makeVertex(v2.position, v2.normal, c2, viewProjection)};
-            const ClippedPolygon clipped = clipTriangle(input);
-            if (clipped.rejected)
-            {
-                continue;
-            }
-            for (const ScreenTriangle &screen : projectPolygon(clipped, kWidth, kHeight))
-            {
-                const FaceSide side = classifyTriangle(screen.vertices[0].screen,
-                                                       screen.vertices[1].screen,
-                                                       screen.vertices[2].screen);
-                if (isCulled(side, CullMode::Back))
-                {
-                    continue;
-                }
-                rasterizeTriangle(
-                    screen, kWidth, kHeight,
-                    [&](const Fragment &fragment)
-                    {
-                        Vec3 lit = fragment.color;
-                        if (model == ShadingModel::Phong)
-                        {
-                            lit = shadePoint(fragment.worldPosition, normalize(fragment.normal),
-                                             diffuse, specular, shininess, scene);
-                        }
-                        framebuffer.depthTestAndWrite(fragment.x, fragment.y, fragment.depth,
-                                                      toColor32(lit));
-                    });
-            }
+            mesh.faces.push_back(face);
         }
+        return mesh;
     }
-} // namespace
+
+    Mesh floorMesh()
+    {
+        const Vec3 a{-8.0F, -1.0F, -8.0F};
+        const Vec3 b{-8.0F, -1.0F, 8.0F};
+        const Vec3 c{8.0F, -1.0F, 8.0F};
+        const Vec3 d{8.0F, -1.0F, -8.0F};
+        Mesh mesh;
+        for (const std::array<Vec3, 3> &tri : {std::array<Vec3, 3>{a, b, c},
+                                               std::array<Vec3, 3>{a, c, d}})
+        {
+            Face face;
+            for (int i = 0; i < 3; ++i)
+            {
+                face.vertices[i].position = tri[i];
+            }
+            mesh.faces.push_back(face);
+        }
+        return mesh;
+    }
+}
 
 int main()
 {
     Scene scene;
     scene.camera.eye = {0.0F, 0.0F, 6.0F};
     scene.camera.target = {0.0F, 0.0F, 0.0F};
-    scene.ambient = {0.14F, 0.16F, 0.18F};
-    scene.background = {0.035F, 0.045F, 0.065F};
+    scene.camera.fovYRadians = 45.0F * kPi / 180.0F;
 
     Light keyLight;
     keyLight.position = {-4.0F, 5.0F, 6.0F};
-    keyLight.castsShadow = false;
+    keyLight.castsShadow = true;
     scene.lights.push_back(keyLight);
 
-    Framebuffer framebuffer(kWidth, kHeight);
-    framebuffer.clear(toColor32(scene.background));
-    drawSphere(framebuffer, scene, {-2.4F, 0.0F, 0.0F}, ShadingModel::Flat);
-    drawSphere(framebuffer, scene, {0.0F, 0.0F, 0.0F}, ShadingModel::Gouraud);
-    drawSphere(framebuffer, scene, {2.4F, 0.0F, 0.0F}, ShadingModel::Phong);
-    std::printf("M13: Flat / Gouraud / Phong spheres rendered\n");
+    const std::size_t sphereMesh = scene.addMesh(toMesh(makeSphere(1.0F, 12, 24)));
+    const std::size_t floor = scene.addMesh(floorMesh());
+    {
+        MeshInstance instance;
+        instance.name = "floor";
+        instance.meshIndex = floor;
+        scene.addInstance(instance);
+    }
+    for (float x : {-2.4F, 0.0F, 2.4F})
+    {
+        MeshInstance instance;
+        instance.name = "sphere";
+        instance.meshIndex = sphereMesh;
+        instance.transform = Mat4::translation({x, 0.0F, 0.0F});
+        scene.addInstance(instance);
+    }
+
+    Camera lightCamera = scene.camera;
+    lightCamera.eye = keyLight.position;
+    lightCamera.target = {0.0F, 0.0F, 0.0F};
+    lightCamera.fovYRadians = 55.0F * kPi / 180.0F;
+    lightCamera.nearZ = 0.5F;
+    lightCamera.farZ = 25.0F;
+
+    const LightDepthMap map = renderLightDepthMap(scene, lightCamera, kWidth, kHeight);
+
+    Framebuffer frame(kWidth, kHeight);
+    frame.clear({10, 16, 24, 255});
+    std::size_t written = 0;
+    for (int y = 0; y < kHeight; ++y)
+    {
+        for (int x = 0; x < kWidth; ++x)
+        {
+            const float depth = map.depthAt(x, y);
+            if (!std::isfinite(depth))
+            {
+                continue;
+            }
+            ++written;
+            const float t = std::clamp((depth - lightCamera.nearZ) /
+                                           (lightCamera.farZ - lightCamera.nearZ),
+                                       0.0F, 1.0F);
+            const auto gray = static_cast<std::uint8_t>(std::lround((1.0F - t) * 255.0F));
+            frame.setPixel(x, y, {gray, gray, gray, 255});
+        }
+    }
+    std::printf("M14: light depth map %dx%d, %zu pixels written\n", kWidth, kHeight, written);
     std::fflush(stdout);
 
-    Viewport viewport(kWidth, kHeight, "Mini 3D Showroom - M13 - Lighting");
-    viewport.run(framebuffer);
+    Viewport viewport(kWidth, kHeight, "Mini 3D Showroom - M14 - Light Depth Map");
+    viewport.run(frame);
     return 0;
 }

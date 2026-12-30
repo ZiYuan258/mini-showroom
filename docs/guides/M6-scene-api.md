@@ -84,7 +84,7 @@ struct Light
 - `position` 是世界空间位置；M13 用它算 `L = light.position - P`。
 - `color` 是线性 RGB，不是 sRGB；M13 直接乘，不做 gamma 转换。
 - `intensity` 是倍数；M13 可以再乘距离衰减。
-- `castsShadow` 决定 M14 是否为这盏灯生成深度图；M6 只存标志。
+- `castsShadow` 是预留的灯光标志；M6 只存字段，当前 M14 的 `renderLightDepthMap` 接受独立的 `lightCamera`，不会遍历 `scene.lights`，也不读取这个标志。由调用方决定给哪盏灯建深度相机。
 - M6 只支持“点光源”的数据形状；如果以后要聚光灯，再在 `Light` 里加方向/锥角，不要现在提前加。
 
 ---
@@ -205,7 +205,7 @@ const std::size_t triangles = scene.totalTriangles();
 | M7 变换链 | 对每个可见实例：`proj * view * inst.transform * position` |
 | M8 视景体裁剪 | 用 `camera.projectionMatrix()` 后的裁剪空间坐标判断近/远/左右/上下 |
 | M13 局部光照 | 遍历 `scene.lights`，用 `position/color/intensity` 算 `L`、`N·L` |
-| M14 光源深度图 | 用 `light.position` 建一盏“虚拟相机”，渲染深度图 |
+| M14 光源深度图 | 按灯的位置/目标/视锥构造独立的 `lightCamera`（可参考 `light.position`），再调用 `renderLightDepthMap(scene, lightCamera, width, height)`；它不自动读 `castsShadow` |
 | M19 漫游 | 改 `camera.eye`/`target`，不要改 `view` 矩阵本身 |
 | M22 光追 | 用同一份 `camera` 生成主射线，保证光追和光栅化同机位 |
 
