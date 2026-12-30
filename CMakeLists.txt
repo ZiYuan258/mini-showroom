@@ -32,6 +32,9 @@ add_library(showroom_core STATIC
     src/nav/TourRoute.cpp
     src/nav/TourPlayer.cpp
     src/nav/Minimap.cpp
+    src/raytrace/Ray.cpp
+    src/raytrace/Intersect.cpp
+    src/raytrace/RayScene.cpp
 )
 target_include_directories(showroom_core PUBLIC src)
 target_link_libraries(showroom_core PUBLIC stb_image)
@@ -137,6 +140,16 @@ add_executable(minimap_tests
 target_link_libraries(minimap_tests PRIVATE showroom_core)
 target_include_directories(minimap_tests PRIVATE tests/common)
 
+add_executable(ray_tests
+    tests/ray/ray_main.cpp
+    tests/ray/ray_tests.cpp)
+target_link_libraries(ray_tests PRIVATE showroom_core)
+target_include_directories(ray_tests PRIVATE tests/common)
+
+add_executable(ray_preview tests/ray/ray_preview.cpp)
+target_link_libraries(ray_preview PRIVATE showroom_core)
+target_compile_definitions(ray_preview PRIVATE SHOWROOM_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets")
+
 if(MSVC)
     target_compile_options(showroom_core PRIVATE /W4 /utf-8)
     target_compile_options(showroom PRIVATE /W4 /utf-8)
@@ -160,6 +173,8 @@ if(MSVC)
     target_compile_options(camera_tests PRIVATE /W4 /utf-8)
     target_compile_options(tour_tests PRIVATE /W4 /utf-8)
     target_compile_options(minimap_tests PRIVATE /W4 /utf-8)
+    target_compile_options(ray_tests PRIVATE /W4 /utf-8)
+    target_compile_options(ray_preview PRIVATE /W4 /utf-8)
 else()
     target_compile_options(showroom_core PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(showroom PRIVATE -Wall -Wextra -Wpedantic)
@@ -183,4 +198,6 @@ else()
     target_compile_options(camera_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(tour_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(minimap_tests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(ray_tests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(ray_preview PRIVATE -Wall -Wextra -Wpedantic)
 endif()
