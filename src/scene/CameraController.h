@@ -26,6 +26,12 @@ struct RoamInput
     bool lookUp = false;
     bool lookDown = false;
     bool reset = false;
+
+    bool tourToggle = false;   // T：手动漫游 / 参观路线切换（脉冲）
+    bool tourPause = false;    // 空格：暂停 / 继续路线（脉冲）
+    bool tourNext = false;     // N：跳到下一停靠点并暂停（脉冲）
+    bool tourPrevious = false; // B：跳到上一停靠点并暂停（脉冲）
+    int stopSlot = -1;         // 1–8：直接回到指定停靠点并暂停（脉冲，-1 表示无）
 };
 
 struct CameraRoamSettings

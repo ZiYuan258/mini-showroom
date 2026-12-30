@@ -45,9 +45,45 @@ namespace
         case 'r':
             input.reset = down;
             break;
+        case 't':
+            if (down)
+                input.tourToggle = true;
+            break;
+        case ' ':
+            if (down)
+                input.tourPause = true;
+            break;
+        case 'n':
+            if (down)
+                input.tourNext = true;
+            break;
+        case 'b':
+            if (down)
+                input.tourPrevious = true;
+            break;
+        case '1':
+        case '2':
+        case '3':
+        case '4':
+        case '5':
+        case '6':
+        case '7':
+        case '8':
+            if (down)
+                input.stopSlot = static_cast<int>(key - '1');
+            break;
         default:
             break;
         }
+    }
+
+    void clearPulses(RoamInput &input) noexcept
+    {
+        input.tourToggle = false;
+        input.tourPause = false;
+        input.tourNext = false;
+        input.tourPrevious = false;
+        input.stopSlot = -1;
     }
 } // namespace
 
@@ -175,7 +211,9 @@ bool Viewport::step()
     const float elapsed = std::chrono::duration<float>(now - m_lastTick).count();
     m_lastTick = now;
     const float deltaSeconds = std::clamp(elapsed, 0.0F, kMaxFrameDeltaSeconds);
-    if (m_frameCallback && m_frameCallback(deltaSeconds, m_input))
+    const bool redraw = m_frameCallback && m_frameCallback(deltaSeconds, m_input);
+    clearPulses(m_input);
+    if (redraw)
     {
         glutPostRedisplay();
         return true;

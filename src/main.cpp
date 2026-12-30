@@ -8,6 +8,8 @@
 #include "geometry/Mesh.h"
 #include "geometry/Room.h"
 #include "geometry/StageProps.h"
+#include "nav/TourPlayer.h"
+#include "nav/TourRoute.h"
 #include "render/Backface.h"
 #include "render/Clip.h"
 #include "render/Raster.h"
@@ -212,6 +214,8 @@ int main()
     scene.background = {0.02F, 0.025F, 0.035F};
 
     CameraController cameraController(scene.camera);
+    TourPlayer tourPlayer(galleryTourRoute());
+    bool tourMode = false;
 
     Light keyLight;
     keyLight.position = {0.8F, 4.2F, 3.8F};
@@ -288,7 +292,32 @@ int main()
     std::size_t renderedFrames = 1;
     const auto renderFrame = [&](float deltaSeconds, const RoamInput &input) -> bool
     {
-        if (!cameraController.update(input, deltaSeconds, scene.camera))
+        bool changed = false;
+        if (input.tourToggle)
+        {
+            tourMode = !tourMode;
+            if (tourMode)
+            {
+                tourPlayer.start();
+                cameraController.setPose(tourPlayer.pose(), scene.camera);
+            }
+            else
+            {
+                tourPlayer.stop();
+            }
+            changed = true;
+        }
+
+        if (tourMode)
+        {
+            changed = tourPlayer.update(input, deltaSeconds) || changed;
+            cameraController.setPose(tourPlayer.pose(), scene.camera);
+        }
+        else
+        {
+            changed = cameraController.update(input, deltaSeconds, scene.camera) || changed;
+        }
+        if (!changed)
         {
             return false;
         }
@@ -312,13 +341,28 @@ int main()
     std::printf("M18: %zu exhibits placed, 4 corner stands, 1 baffle, %zu translucent materials skipped\n",
                 slots.size(), textures.translucentSkipped);
     std::printf("M19: WASD move, Q/E down/up, arrows look, R reset, Esc exit\n");
+    std::printf("M20: %zu stops, %zu cubic bezier segments, dwell %.1f s, segment %.1f s\n",
+                galleryTourRoute().stopCount(), galleryTourRoute().segmentCount(),
+                tourPlayer.settings().dwellSeconds, tourPlayer.settings().segmentSeconds);
+    std::printf("M20: T tour/manual, Space pause, N/B or 1-%zu jump stop, R stop 1, Esc exit\n",
+                galleryTourRoute().stopCount());
     std::printf("M19: scene %zu triangles, %zu shaded fragments, %zu shadow pixels written\n",
                 scene.totalTriangles(), shadedFragments, shadowPixels);
     std::fflush(stdout);
 
-    Viewport viewport(kWidth, kHeight, "Mini 3D Showroom - M19 - Camera Roam");
+    Viewport viewport(kWidth, kHeight, "Mini 3D Showroom - M20 - Tour Route");
     viewport.run(framebuffer, renderFrame);
     const CameraPose &pose = cameraController.pose();
+    if (tourMode)
+    {
+        std::printf("M20: tour exit at stop %zu, segment progress %.3f, paused=%d, %zu frames rendered\n",
+                    tourPlayer.currentStop() + 1, tourPlayer.segmentProgress(),
+                    tourPlayer.paused() ? 1 : 0, renderedFrames);
+    }
+    else
+    {
+        std::printf("M20: tour exit in manual mode, %zu frames rendered\n", renderedFrames);
+    }
     std::printf("M19: camera exit at (%.2f, %.2f, %.2f), yaw %.1f deg, pitch %.1f deg, %zu frames rendered\n",
                 pose.eye.x, pose.eye.y, pose.eye.z, pose.yaw * 180.0F / kPi,
                 pose.pitch * 180.0F / kPi, renderedFrames);
