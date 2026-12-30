@@ -25,6 +25,7 @@
 | `tour/` | M20 Bézier 样条参观路线与停靠控制 | `tour_tests` | 57 |
 | `minimap/` | M21 二维导航小地图与 CPU 二维绘制 | `minimap_tests` | 59 |
 | `ray/` | M22 射线生成、解析求交与 BVH 最近命中 | `ray_tests` | 97 |
+| `ray_lighting/` | M23 基色贴图、Blinn–Phong 直接光照与硬阴影光追 | `ray_lighting_tests` | 53 |
 | `common/` | 共用的测试辅助代码 | — | `console_utf8.h` |
 
 - 每个测试目标由 `main` 入口和检查实现两个 `.cpp` 组成；M1 历史较短，仍合在 `math/unit_tests.cpp` 一个文件里，目标名也保留为 `unit_tests`。
@@ -35,6 +36,7 @@
 - M20 的 `tour_tests` 只测试纯 CPU 的 `TourRoute` 与 `TourPlayer`，不创建窗口、不依赖 freeglut 或素材文件；T/空格/N/B/1–8/R 的窗口脉冲采集由实际运行验收覆盖。
 - M21 的 `minimap_tests` 只测试纯 CPU 的 `Draw2D` 与 `Minimap`，在内存 `Framebuffer` 上检查裁剪/合成/图元/填充、布局、零深度写入、面板外零改动与相机/路线固定样本；`M` 按键的窗口脉冲采集由实际运行验收覆盖。
 - M22 的 `ray_tests` 只测试纯 CPU 的 `Ray`、`Intersect` 与 `RayScene`，不创建窗口、不依赖 freeglut 或素材文件；用解析图元、实例变换、64 层堆叠三角形与 81 条探针和暴力法对照验证最近命中/遮挡。`tests/ray/ray_preview.cpp` 另编译为离线命令 `ray_preview`，它需要 `SHOWROOM_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets"` 读取真实 OBJ，不进入 `showroom` 主程序。
+- M23 的 `ray_lighting_tests` 只测试纯 CPU 的 `RayTextures`、`sampleRaySurface`、`shadeRayDirect` 与 `renderRayDirect`，不创建窗口、不依赖 freeglut；覆盖不透明 BVH 过滤、法线/UV/贴图调制、背面与加载失败、直接公式/自阴影偏置、多灯/高光/截断、硬阴影与灯级/全局开关、阴影范围与全帧统计。`tests/ray/ray_direct_preview.cpp` 另编译为离线命令 `ray_direct_preview`，需要 `SHOWROOM_ASSET_DIR` 读取真实 OBJ 与 9 张贴图，不进入 `showroom` 主程序。
 
 新增一个模块的测试时，新建 `tests/<模块>/`，在该目录放入口和断言文件，再在根 `CMakeLists.txt` 添加目标并链接 `showroom_core`；需要 `console_utf8.h` 的目标加一行：
 
@@ -54,4 +56,4 @@ cmake --build --preset debug
 echo $LASTEXITCODE
 ```
 
-各目标当前预期为 13 / 19 / 32 / 51 / 39 / 49 / 94 / 61 / 34 / 30 / 24 / 23 / 24 / 18 / 18 / 23 / 25 / 33 / 57 / 59 / 97 项 `[PASS]`，合计 823 项；最后一行 `ALL PASSED (0 failure(s))`，退出码 0。完整命令和回归说明见仓库根 [README](../README.md#测试)。
+各目标当前预期为 13 / 19 / 32 / 51 / 39 / 49 / 94 / 61 / 34 / 30 / 24 / 23 / 24 / 18 / 18 / 23 / 25 / 33 / 57 / 59 / 97 / 53 项 `[PASS]`，合计 876 项；最后一行 `ALL PASSED (0 failure(s))`，退出码 0。完整命令和回归说明见仓库根 [README](../README.md#测试)。

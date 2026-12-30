@@ -14,6 +14,8 @@ class RayScene
 public:
     // 重建整个加速结构；空场景、无可见三角形或构建后根为空时返回 false。
     bool build(const Scene &scene);
+    // 与 build 相同，但跳过 opacity < 1 的半透明材质面（M23 与光栅化的透明跳过约定一致）。
+    bool buildOpaque(const Scene &scene);
     void clear() noexcept;
 
     bool empty() const noexcept { return m_root < 0; }
@@ -51,6 +53,7 @@ private:
     };
 
     int buildNode(int first, int count, int depth);
+    bool buildInternal(const Scene &scene, bool opaqueOnly);
     void intersectNode(int nodeIndex, const Ray &ray, float tMin, float tMax, bool &found,
                        float &bestT, RayHit &bestHit) const noexcept;
     bool occludedNode(int nodeIndex, const Ray &ray, float tMin, float tMax) const noexcept;

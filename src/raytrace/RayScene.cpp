@@ -73,6 +73,16 @@ void RayScene::clear() noexcept
 
 bool RayScene::build(const Scene &scene)
 {
+    return buildInternal(scene, false);
+}
+
+bool RayScene::buildOpaque(const Scene &scene)
+{
+    return buildInternal(scene, true);
+}
+
+bool RayScene::buildInternal(const Scene &scene, bool opaqueOnly)
+{
     clear();
     m_triangles.reserve(scene.totalTriangles());
     for (std::size_t instanceIndex = 0; instanceIndex < scene.instances.size(); ++instanceIndex)
@@ -90,6 +100,12 @@ bool RayScene::build(const Scene &scene)
         for (std::size_t triangleIndex = 0; triangleIndex < mesh->faces.size(); ++triangleIndex)
         {
             const Face &face = mesh->faces[triangleIndex];
+            if (opaqueOnly && face.materialIndex >= 0 &&
+                static_cast<std::size_t>(face.materialIndex) < mesh->materials.size() &&
+                mesh->materials[static_cast<std::size_t>(face.materialIndex)].opacity < 1.0F)
+            {
+                continue;
+            }
             const Vec4 pa = transformPoint(instance.transform, face.vertices[0].position);
             const Vec4 pb = transformPoint(instance.transform, face.vertices[1].position);
             const Vec4 pc = transformPoint(instance.transform, face.vertices[2].position);
