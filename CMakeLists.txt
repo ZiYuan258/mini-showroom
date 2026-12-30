@@ -25,6 +25,8 @@ add_library(showroom_core STATIC
     src/shadow/Shadow.cpp
     src/geometry/Room.cpp
     src/geometry/EllipsePlinth.cpp
+    src/geometry/StageProps.cpp
+    src/geometry/ExhibitLayout.cpp
 )
 target_include_directories(showroom_core PUBLIC src)
 target_link_libraries(showroom_core PUBLIC stb_image)
@@ -42,6 +44,7 @@ target_link_libraries(framebuffer_tests PRIVATE showroom_core)
 add_executable(showroom src/main.cpp src/app/Viewport.cpp)
 target_include_directories(showroom PRIVATE src)
 target_link_libraries(showroom PRIVATE showroom_core freeglut_static OpenGL::GL)
+target_compile_definitions(showroom PRIVATE SHOWROOM_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets")
 
 add_executable(mesh_tests tests/mesh/mesh_main.cpp tests/mesh/mesh_tests.cpp)
 target_link_libraries(mesh_tests PRIVATE showroom_core)
@@ -104,6 +107,13 @@ add_executable(plinth_tests
 target_link_libraries(plinth_tests PRIVATE showroom_core)
 target_include_directories(plinth_tests PRIVATE tests/common)
 
+add_executable(exhibit_tests
+    tests/exhibit/exhibit_main.cpp
+    tests/exhibit/exhibit_tests.cpp)
+target_link_libraries(exhibit_tests PRIVATE showroom_core)
+target_include_directories(exhibit_tests PRIVATE tests/common)
+target_compile_definitions(exhibit_tests PRIVATE SHOWROOM_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets")
+
 if(MSVC)
     target_compile_options(showroom_core PRIVATE /W4 /utf-8)
     target_compile_options(showroom PRIVATE /W4 /utf-8)
@@ -123,6 +133,7 @@ if(MSVC)
     target_compile_options(shadow_tests PRIVATE /W4 /utf-8)
     target_compile_options(room_tests PRIVATE /W4 /utf-8)
     target_compile_options(plinth_tests PRIVATE /W4 /utf-8)
+    target_compile_options(exhibit_tests PRIVATE /W4 /utf-8)
 else()
     target_compile_options(showroom_core PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(showroom PRIVATE -Wall -Wextra -Wpedantic)
@@ -142,4 +153,5 @@ else()
     target_compile_options(shadow_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(room_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(plinth_tests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(exhibit_tests PRIVATE -Wall -Wextra -Wpedantic)
 endif()

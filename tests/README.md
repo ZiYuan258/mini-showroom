@@ -20,11 +20,13 @@
 | `shadow/` | M15 阴影比较与局部阴影光照 | `shadow_tests` | 18 |
 | `room/` | M16 房间几何 | `room_tests` | 18 |
 | `plinth/` | M17 椭圆自由曲面展台 | `plinth_tests` | 23 |
+| `exhibit/` | M18 角座、挡光板与展品摆放 | `exhibit_tests` | 25 |
 | `common/` | 共用的测试辅助代码 | — | `console_utf8.h` |
 
 - 每个测试目标由 `main` 入口和检查实现两个 `.cpp` 组成；M1 历史较短，仍合在 `math/unit_tests.cpp` 一个文件里，目标名也保留为 `unit_tests`。
 - `common/console_utf8.h` 只给测试入口使用。它为 Windows 控制台启用 UTF-8，避免中文测试名在 CP936 下乱码。
 - 图片和模型测试的素材路径由 CMake 在编译期注入，不依赖运行时工作目录。
+- M18 的 `exhibit_tests` 和演示程序 `showroom` 都读取真实 OBJ；两个目标都需要 `SHOWROOM_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets"`，只给测试目标加宏会导致 `showroom` 编译失败。
 
 新增一个模块的测试时，新建 `tests/<模块>/`，在该目录放入口和断言文件，再在根 `CMakeLists.txt` 添加目标并链接 `showroom_core`；需要 `console_utf8.h` 的目标加一行：
 
@@ -44,4 +46,4 @@ cmake --build --preset debug
 echo $LASTEXITCODE
 ```
 
-各目标当前预期为 13 / 19 / 32 / 51 / 39 / 49 / 94 / 61 / 34 / 30 / 24 / 23 / 24 / 18 / 18 / 23 项 `[PASS]`，合计 552 项；最后一行 `ALL PASSED (0 failure(s))`，退出码 0。完整命令和回归说明见仓库根 [README](../README.md#测试)。
+各目标当前预期为 13 / 19 / 32 / 51 / 39 / 49 / 94 / 61 / 34 / 30 / 24 / 23 / 24 / 18 / 18 / 23 / 25 项 `[PASS]`，合计 577 项；最后一行 `ALL PASSED (0 failure(s))`，退出码 0。完整命令和回归说明见仓库根 [README](../README.md#测试)。

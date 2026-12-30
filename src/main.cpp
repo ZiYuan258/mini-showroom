@@ -1,9 +1,13 @@
 #include "app/Viewport.h"
 #include "core/framebuffer/Framebuffer.h"
+#include "core/image/Image.h"
+#include "core/image/Texture.h"
 #include "core/math/Mat4.h"
-#include "geometry/Mesh.h"
 #include "geometry/EllipsePlinth.h"
+#include "geometry/ExhibitLayout.h"
+#include "geometry/Mesh.h"
 #include "geometry/Room.h"
+#include "geometry/StageProps.h"
 #include "render/Backface.h"
 #include "render/Clip.h"
 #include "render/Raster.h"
@@ -17,6 +21,8 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -36,69 +42,65 @@ namespace
         return {channel(c.x), channel(c.y), channel(c.z), 255};
     }
 
-    Vec3 spherePoint(float theta, float phi)
+    std::string assetPath(const char *relative)
     {
-        const float sinTheta = std::sin(theta);
-        return {sinTheta * std::cos(phi), std::cos(theta), sinTheta * std::sin(phi)};
+        return std::string(SHOWROOM_ASSET_DIR) + "/" + relative;
     }
 
-    Mesh sphereMesh()
+    // 每件网格每个材质槽一张纹理；没有 map_Kd 的槽保持空 Texture。
+    struct SceneTextures
     {
-        const int rings = 16;
-        const int segments = 32;
-        const int columns = segments + 1;
-        std::vector<Vec3> points;
-        for (int i = 0; i <= rings; ++i)
+        std::vector<std::vector<Texture>> byMesh;
+        std::size_t translucentSkipped = 0;
+    };
+
+    bool loadSceneTextures(const Scene &scene, SceneTextures &textures, std::string &error)
+    {
+        textures.byMesh.resize(scene.meshes.size());
+        for (std::size_t meshIndex = 0; meshIndex < scene.meshes.size(); ++meshIndex)
         {
-            const float theta = kPi * static_cast<float>(i) / static_cast<float>(rings);
-            for (int j = 0; j <= segments; ++j)
+            const Mesh &mesh = scene.meshes[meshIndex];
+            std::vector<Texture> &slots = textures.byMesh[meshIndex];
+            slots.resize(mesh.materials.size());
+            for (std::size_t materialIndex = 0; materialIndex < mesh.materials.size();
+                 ++materialIndex)
             {
-                const float phi = 2.0F * kPi * static_cast<float>(j) / static_cast<float>(segments);
-                points.push_back(spherePoint(theta, phi));
-            }
-        }
-        Mesh mesh;
-        mesh.materials.push_back({"copper", {}, {}, {0.86F, 0.46F, 0.20F}, {1.0F, 1.0F, 1.0F}, 48.0F, 1.0F, false});
-        for (int i = 0; i < rings; ++i)
-        {
-            for (int j = 0; j < segments; ++j)
-            {
-                const int a = i * columns + j;
-                const int b = (i + 1) * columns + j;
-                const int c = b + 1;
-                const int d = a + 1;
-                for (const std::array<int, 3> &tri : {std::array<int, 3>{a, d, b},
-                                                      std::array<int, 3>{d, c, b}})
+                const Material &material = mesh.materials[materialIndex];
+                if (material.opacity < 1.0F)
                 {
-                    Face face;
-                    for (int iCorner = 0; iCorner < 3; ++iCorner)
-                    {
-                        const Vec3 unit = points[tri[iCorner]];
-                        face.vertices[iCorner].position = unit;
-                        face.vertices[iCorner].normal = unit;
-                        face.vertices[iCorner].hasNormal = true;
-                    }
-                    face.materialIndex = 0;
-                    mesh.faces.push_back(face);
+                    ++textures.translucentSkipped;
+                    continue;
                 }
+                if (!material.hasDiffuseMap)
+                {
+                    continue;
+                }
+                std::string loadError;
+                Image image = Image::load(material.diffuseMapPath, &loadError);
+                if (image.empty())
+                {
+                    error = "cannot load texture " + material.diffuseMapPath + ": " + loadError;
+                    return false;
+                }
+                slots[materialIndex] = Texture(std::move(image));
             }
         }
-        return mesh;
+        return true;
     }
 
-    const Material &materialForFace(const Mesh &mesh, const Face &face)
+    std::size_t materialSlotForFace(const Mesh &mesh, const Face &face)
     {
         if (face.materialIndex >= 0 &&
             static_cast<std::size_t>(face.materialIndex) < mesh.materials.size())
         {
-            return mesh.materials[static_cast<std::size_t>(face.materialIndex)];
+            return static_cast<std::size_t>(face.materialIndex);
         }
-        return mesh.materials[0];
+        return 0;
     }
 
     std::size_t drawScene(Framebuffer &framebuffer, const Scene &scene,
                           const LightDepthMap &shadowMap, const Camera &lightCamera,
-                          bool shadowsEnabled)
+                          const SceneTextures &textures, bool shadowsEnabled)
     {
         ShadowBinding binding;
         binding.lightIndex = 0;
@@ -122,7 +124,21 @@ namespace
             const Mat4 mvp = viewProjection * instance.transform;
             for (const Face &face : mesh->faces)
             {
-                const Material &material = materialForFace(*mesh, face);
+                const std::size_t materialIndex = materialSlotForFace(*mesh, face);
+                const Material &material = mesh->materials[materialIndex];
+                if (material.opacity < 1.0F)
+                {
+                    continue;
+                }
+                const Texture *texture = nullptr;
+                if (instance.meshIndex < textures.byMesh.size())
+                {
+                    const std::vector<Texture> &slots = textures.byMesh[instance.meshIndex];
+                    if (materialIndex < slots.size() && slots[materialIndex].valid())
+                    {
+                        texture = &slots[materialIndex];
+                    }
+                }
                 ClipTriangle triangle;
                 for (int i = 0; i < 3; ++i)
                 {
@@ -135,6 +151,8 @@ namespace
                     target.color = {1.0F, 1.0F, 1.0F};
                     target.normal = transformDirection(instance.transform, source.normal);
                     target.hasNormal = source.hasNormal;
+                    target.texCoord = source.texCoord;
+                    target.hasTexCoord = source.hasTexCoord;
                 }
                 const ClippedPolygon clipped = clipTriangle(triangle);
                 if (clipped.rejected)
@@ -154,12 +172,20 @@ namespace
                         screen, kWidth, kHeight,
                         [&](const Fragment &fragment)
                         {
+                            Vec3 diffuse = material.diffuse;
+                            if (texture != nullptr && fragment.hasTexCoord)
+                            {
+                                const Texel texel =
+                                    texture->sample(fragment.texCoord.x, fragment.texCoord.y);
+                                diffuse = {diffuse.x * texel.r, diffuse.y * texel.g,
+                                           diffuse.z * texel.b};
+                            }
                             const Vec3 normal = normalize(fragment.normal);
                             const Vec3 lit = shadowsEnabled
-                                                 ? shadePointShadowed(fragment.worldPosition, normal, material.diffuse,
+                                                 ? shadePointShadowed(fragment.worldPosition, normal, diffuse,
                                                                       material.specular, material.shininess, scene,
                                                                       binding)
-                                                 : shadePoint(fragment.worldPosition, normal, material.diffuse,
+                                                 : shadePoint(fragment.worldPosition, normal, diffuse,
                                                               material.specular, material.shininess, scene);
                             if (framebuffer.depthTestAndWrite(fragment.x, fragment.y, fragment.depth,
                                                               toColor32(lit)))
@@ -178,28 +204,70 @@ int main()
 {
     const RoomSpec room{12.0F, 5.0F, 12.0F};
     Scene scene;
-    scene.camera.eye = {0.0F, 2.15F, 5.3F};
-    scene.camera.target = {0.0F, 1.55F, -2.5F};
-    scene.camera.fovYRadians = 55.0F * kPi / 180.0F;
-    scene.ambient = {0.16F, 0.17F, 0.19F};
+    scene.camera.eye = {0.0F, 2.45F, 5.85F};
+    scene.camera.target = {0.0F, 1.20F, -0.60F};
+    scene.camera.fovYRadians = 77.0F * kPi / 180.0F;
+    scene.ambient = {0.22F, 0.23F, 0.26F};
     scene.background = {0.02F, 0.025F, 0.035F};
 
     Light keyLight;
-    keyLight.position = {-1.8F, 1.8F, 4.8F};
+    keyLight.position = {0.8F, 4.2F, 3.8F};
     keyLight.color = {1.0F, 0.96F, 0.90F};
     keyLight.intensity = 1.15F;
     keyLight.castsShadow = true;
     scene.lights.push_back(keyLight);
+
+    Light fillLight;
+    fillLight.position = {-3.2F, 2.4F, 4.4F};
+    fillLight.color = {0.78F, 0.86F, 1.0F};
+    fillLight.intensity = 0.40F;
+    fillLight.castsShadow = false;
+    scene.lights.push_back(fillLight);
 
     const std::size_t roomIndex = scene.addMesh(makeRoomMesh(room));
     scene.addInstance({"room", roomIndex, Mat4::identity(), true});
     const EllipsePlinthSpec plinth{};
     const std::size_t plinthIndex = scene.addMesh(makeEllipsePlinthMesh(plinth));
     scene.addInstance({"plinth", plinthIndex, Mat4::identity(), true});
-    const std::size_t sphereMeshIndex = scene.addMesh(sphereMesh());
-    for (float x : {-1.95F, 0.0F, 1.95F})
+
+    const CornerStandSpec stand{};
+    const std::size_t standMeshIndex = scene.addMesh(makeCornerStandMesh(stand));
+    static const std::array<const char *, 4> standNames = {"stand_NE", "stand_NW", "stand_SE",
+                                                           "stand_SW"};
+    const std::array<Vec3, 4> &standCenters = galleryCornerStandCenters();
+    for (std::size_t i = 0; i < standCenters.size(); ++i)
     {
-        scene.addInstance({"sphere", sphereMeshIndex, Mat4::translation({x, 1.6F, 0.0F}), true});
+        scene.addInstance(
+            {standNames[i], standMeshIndex, Mat4::translation(standCenters[i]), true});
+    }
+
+    const std::size_t baffleMeshIndex = scene.addMesh(makeBaffleMesh(BaffleSpec{}));
+    scene.addInstance({"baffle", baffleMeshIndex,
+                       Mat4::translation({4.85F, 0.0F, -0.20F}) * Mat4::rotationY(0.5F * kPi), true});
+
+    const std::array<ExhibitSlot, 9> &slots = galleryExhibitSlots();
+    for (const ExhibitSlot &slot : slots)
+    {
+        std::string loadError;
+        Mesh mesh = Mesh::load(assetPath(slot.objPath), &loadError);
+        if (mesh.empty())
+        {
+            std::fprintf(stderr, "M18: cannot load exhibit %s (%s): %s\n", slot.code,
+                         slot.objPath, loadError.c_str());
+            return 1;
+        }
+        const std::size_t meshIndex = scene.addMesh(std::move(mesh));
+        const Mat4 transform =
+            makeExhibitTransform(*scene.mesh(meshIndex), slot.anchor, slot.scale, slot.yawDegrees);
+        scene.addInstance({slot.code, meshIndex, transform, true});
+    }
+
+    SceneTextures textures;
+    std::string textureError;
+    if (!loadSceneTextures(scene, textures, textureError))
+    {
+        std::fprintf(stderr, "M18: %s\n", textureError.c_str());
+        return 1;
     }
 
     Camera lightCamera = scene.camera;
@@ -212,7 +280,8 @@ int main()
 
     Framebuffer framebuffer(kWidth, kHeight);
     framebuffer.clear(toColor32(scene.background));
-    const std::size_t shadedFragments = drawScene(framebuffer, scene, shadowMap, lightCamera, true);
+    const std::size_t shadedFragments =
+        drawScene(framebuffer, scene, shadowMap, lightCamera, textures, true);
     std::size_t shadowPixels = 0;
     for (int y = 0; y < shadowMap.height(); ++y)
     {
@@ -224,20 +293,13 @@ int main()
             }
         }
     }
-    const Mesh *roomMesh = scene.mesh(roomIndex);
-    const Mesh *plinthMesh = scene.mesh(plinthIndex);
-    std::printf("M16: room %.1f x %.1f x %.1f, %zu triangles, %zu materials\n",
-                room.width, room.height, room.depth, roomMesh->faces.size(),
-                roomMesh->materials.size());
-    std::printf("M17: plinth %.1f x %.1f x %.1f, %zu triangles, %zu materials, %d x %d samples\n",
-                plinth.radiusX * 2.0F, plinth.height, plinth.radiusZ * 2.0F,
-                plinthMesh->faces.size(), plinthMesh->materials.size(),
-                plinth.radialSegments, plinth.heightSegments);
-    std::printf("M16: scene %zu triangles, %zu shaded fragments, %zu shadow pixels written\n",
+    std::printf("M18: %zu exhibits placed, 4 corner stands, 1 baffle, %zu translucent materials skipped\n",
+                slots.size(), textures.translucentSkipped);
+    std::printf("M18: scene %zu triangles, %zu shaded fragments, %zu shadow pixels written\n",
                 scene.totalTriangles(), shadedFragments, shadowPixels);
     std::fflush(stdout);
 
-    Viewport viewport(kWidth, kHeight, "Mini 3D Showroom - M17 - Ellipse Plinth");
+    Viewport viewport(kWidth, kHeight, "Mini 3D Showroom - M18 - Gallery Layout");
     viewport.run(framebuffer);
     return 0;
 }
