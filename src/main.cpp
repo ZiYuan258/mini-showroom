@@ -1,4 +1,5 @@
 #include "app/GalleryScene.h"
+#include "app/RealtimeQuality.h"
 #include "app/Viewport.h"
 #include "core/color/Gamma.h"
 #include "core/framebuffer/Framebuffer.h"
@@ -24,12 +25,8 @@ namespace
 {
     constexpr int kWidth = 960;
     constexpr int kHeight = 540;
-    // 漫游连续移动时按约 480×270（与窗口同宽高比）渲染以保证操作反馈，
-    // 停稳后在下一拍自动细化到窗口的实际物理像素尺寸。
-    constexpr int kInteractiveWidth = 480;
-    constexpr int kInteractiveHeight = 270;
-    constexpr int kInteractivePixelBudget = kInteractiveWidth * kInteractiveHeight;
-    constexpr int kShadowSize = 1024;
+    // 交互与实时质量策略（像素预算、阴影图分级）见 RealtimeQuality.h。
+    constexpr int kShadowSize = realtime_quality::kFullShadowSize;
     // 任务书给出的 CPU 光追对照分辨率约 320×240。实时相机投影是 16:9，
     // 为不改变相机位置/投影参数，光追有效画面保持 320×180 并居中放进
     // 320×240 快照，上下各留 30 行黑边；不拉伸、不改写 aspect。
@@ -170,6 +167,7 @@ int main()
     bool rayMode = false;
     bool indirectEnabled = true;
     bool refinePending = false;
+    bool shadowMapNeedsRefine = false;
     int plinthDensityPreset = galleryDefaultPlinthDensityPreset();
 
     RayScene rayGeometry;
@@ -211,24 +209,20 @@ int main()
     int lastWindowHeight = viewport.height();
 
     const auto renderRealtime = [&](bool interactive) {
-        // 帧缓冲尺寸跟随窗口实际物理像素。连续移动时按同宽高比降到约
-        // 480×270（固定像素预算），停稳后恢复为窗口原生分辨率并由 present()
-        // 在需要时用双线性过滤放大；光源深度图视图保持原生分辨率。
+        // 按固定像素预算渲染并保持窗口宽高比：连续移动约 480×270；停稳细化
+        // 最高 960×540。present() 在需要时用双线性过滤放大到窗口物理尺寸；
+        // 光源深度图视图保持原生分辨率。
         const bool lowResolution = interactive && !showLightDepth;
         int targetWidth = viewport.width();
         int targetHeight = viewport.height();
-        if (lowResolution)
+        if (!showLightDepth)
         {
-            const float aspect = static_cast<float>(targetWidth) / static_cast<float>(targetHeight);
-            const int lowHeight = std::max(2, static_cast<int>(std::lround(
-                                                 std::sqrt(static_cast<float>(kInteractivePixelBudget) /
-                                                           aspect))));
-            const int lowWidth = std::max(2, static_cast<int>(std::lround(lowHeight * aspect)));
-            if (lowWidth <= targetWidth && lowHeight <= targetHeight)
-            {
-                targetWidth = lowWidth;
-                targetHeight = lowHeight;
-            }
+            const int pixelBudget = lowResolution ? realtime_quality::kInteractivePixelBudget
+                                                  : realtime_quality::kRealtimePixelBudget;
+            const auto resolution =
+                realtime_quality::fitResolutionToBudget(targetWidth, targetHeight, pixelBudget);
+            targetWidth = resolution.width;
+            targetHeight = resolution.height;
         }
         if (framebuffer.width() != targetWidth || framebuffer.height() != targetHeight)
             framebuffer.resize(targetWidth, targetHeight);
@@ -538,6 +532,7 @@ int main()
                 }
                 geometryChanged = true;
                 changed = true;
+                continuousMotion = true;
             }
         }
 
@@ -548,10 +543,20 @@ int main()
             std::printf("Minimap: %s\n", showMinimap ? "ON" : "OFF");
         }
 
+        const bool lowResolutionInteractive = continuousMotion && !showLightDepth;
         if (geometryChanged)
         {
             lightCamera = makeGalleryLightCamera(scene.camera, keyLight.position);
+            const int shadowSize = realtime_quality::shadowMapSizeFor(lowResolutionInteractive);
+            shadowMap = renderLightDepthMap(scene, lightCamera, shadowSize, shadowSize);
+            shadowMapNeedsRefine = lowResolutionInteractive;
+        }
+        else if (!lowResolutionInteractive && shadowMapNeedsRefine)
+        {
+            lightCamera = makeGalleryLightCamera(scene.camera, keyLight.position);
             shadowMap = renderLightDepthMap(scene, lightCamera, kShadowSize, kShadowSize);
+            shadowMapNeedsRefine = false;
+            changed = true;
         }
 
         if (!changed)
@@ -567,7 +572,6 @@ int main()
             return false;
         }
 
-        const bool lowResolutionInteractive = continuousMotion && !showLightDepth;
         renderRealtime(lowResolutionInteractive);
         refinePending = lowResolutionInteractive;
         ++renderedFrames;

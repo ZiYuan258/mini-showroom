@@ -3,6 +3,8 @@
 > 返回 [接口文档索引](README.md) ｜ [项目 README](../../README.md) ｜ 最终接线见 [final-integration-api.md](final-integration-api.md)
 >
 > 状态：已实现并验证（2026-12-31 后续）。`src/core/color/Gamma.h/.cpp` 提供 sRGB 传递函数与 8 位量化；`Texture`、`SoftwareRenderer`、`RayLighting`、`RayIndirect`、`main.cpp` 已接入。测试目标 `gamma_tests` 13 项；本页描述当前最终语义，M2/M12/M13/M23/M24 阶段指南中“未做 gamma / 原始字节值”的文字仅代表历史阶段。
+>
+> 历史测量说明：本页第 6 节的“25 套 / 974 项”和各 ms/帧数值是 Gamma 轮次结束时的实测记录；之后显示性能收尾把 `final_smoke_tests` 扩展到 33 项（总数 979），当前验证与基准以 [final-integration-api.md](final-integration-api.md) 第 7 节为准。
 
 ## 1. 这一层是什么
 

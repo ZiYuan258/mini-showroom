@@ -1,4 +1,5 @@
 #include "app/GalleryScene.h"
+#include "app/RealtimeQuality.h"
 #include "core/framebuffer/Framebuffer.h"
 #include "raytrace/RayIndirect.h"
 #include "raytrace/RayLighting.h"
@@ -246,6 +247,26 @@ int main()
                 directStats.reflectionRays, indirectStats.reflectionRays,
                 indirectStats.reflectionHits, indirectStats.primaryHits);
 
+    const auto interactiveResolution = realtime_quality::fitResolutionToBudget(
+        1440, 810, realtime_quality::kInteractivePixelBudget);
+    check(interactiveResolution.width == 480 && interactiveResolution.height == 270,
+          "1440x810 interactive frames fit the 480x270 pixel budget");
+    const auto settledResolution = realtime_quality::fitResolutionToBudget(
+        1440, 810, realtime_quality::kRealtimePixelBudget);
+    check(settledResolution.width == 960 && settledResolution.height == 540,
+          "1440x810 settled frames cap at 960x540");
+    const auto largeResolution = realtime_quality::fitResolutionToBudget(
+        1920, 1080, realtime_quality::kRealtimePixelBudget);
+    check(largeResolution.width == 960 && largeResolution.height == 540,
+          "1920x1080 settled frames also cap at 960x540");
+    const auto smallResolution = realtime_quality::fitResolutionToBudget(
+        320, 180, realtime_quality::kInteractivePixelBudget);
+    check(smallResolution.width == 320 && smallResolution.height == 180,
+          "windows below the pixel budget are not upscaled");
+    check(realtime_quality::shadowMapSizeFor(true) == 512 &&
+              realtime_quality::shadowMapSizeFor(false) == 1024,
+          "shadow map uses 512 while dragging and 1024 after settling");
+
 #ifdef NDEBUG
     const LightDepthMap perfMap = renderLightDepthMap(scene, lightCamera, 1024, 1024);
     const auto measure = [&](int width, int height, ShadingMode mode, bool shadows, const char *label)
@@ -275,6 +296,22 @@ int main()
     measure(640, 360, ShadingMode::Phong, true, "Phong+shadows");
     measure(480, 270, ShadingMode::Phong, true, "Phong+shadows");
     measure(320, 180, ShadingMode::Phong, true, "Phong+shadows");
+    measure(1440, 810, ShadingMode::Phong, true, "Phong+shadows uncapped native");
+    const auto measureShadow = [&](int size)
+    {
+        const int frames = 3;
+        const auto start = std::chrono::steady_clock::now();
+        LightDepthMap map;
+        for (int i = 0; i < frames; ++i)
+            map = renderLightDepthMap(scene, lightCamera, size, size);
+        const double ms =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+                .count() /
+            frames;
+        std::printf("    release shadow-map benchmark: %dx%d %.1f ms/rebuild\n", size, size, ms);
+    };
+    measureShadow(1024);
+    measureShadow(512);
 #endif
 
     std::printf("%s (%d failure(s))\n", g_failures == 0 ? "ALL PASSED" : "FAILED", g_failures);

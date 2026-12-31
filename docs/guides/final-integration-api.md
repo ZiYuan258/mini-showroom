@@ -9,12 +9,13 @@
 | 文件 | 职责 |
 |---|---|
 | `src/main.cpp` | 窗口状态机：漫游/路线、调整目标、光照模式、阴影、深度图、光追快照、展台密度、动态分辨率与窗口标题 |
+| `src/app/RealtimeQuality.h` | 性能策略常量与纯函数：交互/停稳像素预算、`fitResolutionToBudget`、`shadowMapSizeFor`（拖动 512×512 / 停稳 1024×1024） |
 | `src/app/GalleryScene.h/.cpp` | 唯一场景装配入口：房间（含 T1/T2 贴图）、展台、角座、挡光板、9 件展品、两盏灯、初始相机、光源相机；实时、光追快照、离线预览与冒烟测试共用 |
 | `src/render/SoftwareRenderer.h/.cpp` | 实时 CPU 软件渲染：`SceneTextures`、`ShadingMode`、`RenderOptions`、`RenderStats`、`drawScene`、`renderLightDepthView`；纹理采样使用 `Texture::sampleFiltered`，输出经 `gamma::linearToSrgb8` |
 | `src/core/color/Gamma.h/.cpp` | sRGB 解码/编码、8 位量化与显示用编码查找表；详见 [gamma-color-pipeline.md](gamma-color-pipeline.md) |
 | `src/app/Viewport.h/.cpp` | 只负责 freeglut 开窗、DPI 感知/客户区跟踪、键鼠按住状态/脉冲、定时回调、标题刷新与显示 CPU 帧缓冲（同尺寸 1:1，异尺寸双线性等比） |
 | `src/raytrace/RayLighting.*`、`RayIndirect.*` | 当前场景的 CPU 光追：直接光、至多一次镜面反射、半透明 alpha 合成 |
-| `tests/final/final_smoke.cpp` | 跨模块集成冒烟、状态断言与性能基准（CMake 目标 `final_smoke_tests`，28 项） |
+| `tests/final/final_smoke.cpp` | 跨模块集成冒烟、状态断言与性能基准（CMake 目标 `final_smoke_tests`，33 项） |
 
 ## 2. 场景与纹理
 
@@ -71,16 +72,22 @@ bool renderLightDepthView(Framebuffer &framebuffer, const LightDepthMap &map,
 
 `Viewport::setTitle(const std::string&)` 刷新窗口标题（着色模式、阴影、当前调整目标、展台密度或光追状态）。所有脉冲由 `Viewport::clearPulses` 在回调后清零；按住移动键由 `RoamInput` 布尔字段持续上报。
 
-`R` 的行为取决于调整目标：相机 → 初始机位（路线模式回第 1 站并暂停）；主灯/挡光板 → 恢复各自初始位置。调整主灯/挡光板时 `W/A/S/D/Q/E` 移动选中对象，位置变化触发主灯相机、1024×1024 深度图与阴影绑定重建。
+`R` 的行为取决于调整目标：相机 → 初始机位（路线模式回第 1 站并暂停）；主灯/挡光板 → 恢复各自初始位置。调整主灯/挡光板时 `W/A/S/D/Q/E` 移动选中对象，位置变化触发主灯相机与阴影绑定重建；连续拖动期间使用 512×512 阴影图，松开停稳后的下一拍再重建 1024×1024 阴影图（见 5.1 节）。
 
 ## 5. 显示链路、动态分辨率与二维界面
 
 - **DPI 感知与原生像素**：Windows 下 `Viewport` 在开窗前声明 DPI 感知，初始窗口客户区按系统 DPI 将逻辑 960×540 换算为物理像素（150% 缩放为 1440×810），不再由 Windows 对整窗做位图拉伸。`glutReshapeFunc` 同步 `m_width/m_height`，`width()/height()` 返回当前客户区尺寸。窗口标题、键鼠与定时器语义不变。
 - **`present()` 显示策略**：CPU 像素先自下而上翻转；若帧缓冲尺寸与客户区完全相同，直接 `glDrawPixels` 1:1 输出（不发生最近邻放大）。若尺寸不同（低分辨率交互帧、320×240 光追画布、用户拖动窗口），将帧缓冲作为 RGBA 矩形纹理上传，用 `GL_LINEAR` 过滤和 `GL_CLAMP_TO_EDGE` 绘制等比居中的矩形、周围清黑，绝不拉伸变形。光追 320×240 的 4:3 画布与 16:9 的 320×180 有效区各有自己的比例，因此在窗口内先按 4:3 居中、内部上下 30 行保持黑边。
-- **动态分辨率**：交互/连续调整（漫游/路线/灯光或挡光板移动）时按固定 **129,600 像素预算**与当前窗口纵横比选择低分辨率帧（16:9 为 **480×270**）；停稳后的下一拍自动细化到当前窗口原生物理分辨率（1440×810 或 960×540）。窗口尺寸变化也会触发重算与重绘。光追成片、光源深度图视图不参与降采样；光追期间冻结实时输入。
+- **动态分辨率**：交互/连续调整（漫游/路线/灯光或挡光板移动）时按固定 **129,600 像素预算**与当前窗口纵横比选择低分辨率帧（16:9 为 **480×270**）；停稳后的下一拍自动细化到实时上限 **960×540** 像素预算（窗口小于该上限时按其原生尺寸，例如 960×540 窗口仍为 1:1；1440×810/1920×1080 窗口在停稳时生成 960×540 帧并由 `present` 双线性铺满）。窗口尺寸变化也会触发重算与重绘。光追成片、光源深度图视图不参与降采样；光追期间冻结实时输入。
 - 小地图布局 `makeGalleryMinimapLayout(width,height)` 以 `kMinimapPanelSize=236` 为上限并按帧缓冲短边等比缩放（`uiScale = min(width,height)/540`，面板/绘图区/线宽/点半径均随之缩放）；480×270（逻辑 UI 118×118，经 2 倍双线性显示后物理尺寸不变）、960×540/1440×810 各档在屏幕上的面板占比一致，修复低分辨率帧小地图被放大遮挡右半屏的问题。
 - `drawGalleryMinimap(framebuffer, camera, tourActive, activeStop, baffleCenter)` 第 5 参为当前挡光板中心，紫色标记随移动更新；旧四参重载保留固定初始位置供历史测试使用。
 - 窗口层只显示 CPU 帧缓冲；操作提示在启动时打印到控制台，没有 F1 帮助叠字。
+
+### 5.1 连续交互性能收尾（2026-12-31 后续）
+
+- `src/app/RealtimeQuality.h`：`kInteractivePixelBudget=480×270=129600`、`kRealtimePixelBudget=960×540=518400`、`kFullShadowSize=1024`、`kInteractiveShadowSize=512`；`fitResolutionToBudget(width,height,pixelBudget)` 返回保持纵横比且总像素不超过预算的 `Resolution`（非法输入返回 `{0,0}`；不超过预算时保持原尺寸，至少 2×2）；`shadowMapSizeFor(interactive)` 在拖动时返回 512、停稳时返回 1024。
+- `src/main.cpp`：`F` 移到主灯/挡光板后的连续移动（`W/A/S/D/Q/E`）现在与相机/路线移动一样设置 `continuousMotion`，从而走 480×270 交互帧；拖动时 `renderLightDepthMap` 使用 `shadowMapSizeFor(true)=512` 并置 `shadowMapNeedsRefine`，停稳后的下一拍 `!lowResolutionInteractive && shadowMapNeedsRefine` 分支先以 1024×1024 重建阴影图，再以 `kRealtimePixelBudget` 触发一次主画面细化。窗口小于预算时 `fitResolutionToBudget` 保持窗口尺寸，不会为了凑预算而放大。
+- 显示链、光追快照、光源深度图视图和小地图缩放语义不变；深度图视图仍用完整 1024×1024 阴影图、原生/等比显示。
 
 ## 6. CPU 光追快照
 
@@ -100,10 +107,10 @@ cmake --build --preset debug
 .\build\debug\showroom.exe
 ```
 
-- 2026-12-31 实测：Debug 与 Release 均构建成功；25 套测试（24 套原有单元/冒烟测试 + `gamma_tests` 13 项）合计 **974 项全部通过**，两侧各 974 项 `[PASS]`、0 失败。各套目标项数：13 / 13 / 26 / 32 / 51 / 39 / 49 / 94 / 61 / 34 / 30 / 24 / 23 / 24 / 18 / 23 / 23 / 25 / 33 / 57 / 62 / 97 / 57 / 38 / 28（按 `tests/README.md` 顺序）。增长来自 `gamma_tests`（sRGB 传递函数/量化/LUT/线性 Mipmap 与双线性）、`image_tests`（sRGB 解码后的期望值）、`ray_lighting_tests` 与 `ray_indirect_tests`（sRGB 输出期望）。
-- 桌面实际启动 Release 窗口验证（Windows 150% DPI）：初始窗口 bounds 1444×857、客户区 1440×810；初始细化帧文字/纹理清晰，按住 `W` 移动时低分辨率帧（480×270）经双线性放大且画面与小地图物理尺寸稳定，松开后自动细化到原生分辨率；`X` 后标题变为 `plinth 96x16`；`P` 进入 `CPU Ray 320x240 (16:9 view)`，4:3 画布在窗口内等比居中（左右黑边、画布内上下黑边），`I` 在 `Direct + 1-bounce Indirect` 与 `Direct Only` 间切换，`P` 返回实时；`Esc` 正常关闭。
-- Release 性能基准（本机当前构建，含阴影、Mipmap/过滤与 sRGB 编码）：960×540 Phong 133.2 ms/帧、Gouraud 49.2 ms/帧、Flat 43.4 ms/帧；640×360 Phong 64.5 ms、480×270 Phong 40.0 ms、320×180 Phong 22.4 ms；960×540 关闭阴影 Phong 125.0 ms/帧。加编码 LUT 前 Phong/Gouraud/Flat 为 150.3 / 75.0 / 54.6 ms；更早无 Gamma 的 111.3 / 42.6 / 36.3 ms 与 480×270 34.8 ms 均仅作历史对比。
-- 桌面实际运行 Release（150% DPI）：初始实时画面与光追视图不再过曝/发灰；`P` 进入光追后直接/间接视图均按 sRGB 输出，`I` 切换，`P` 返回实时，`Esc` 正常退出。UI、小地图与深度图颜色语义未改变。
+- 2026-12-31 最终性能回归（含本轮交互性能收尾）：Debug 与 Release 均构建成功；25 套测试合计 **979 项全部通过**，两侧各 979 项 `[PASS]`、0 失败、每套退出码 0。各套目标项数：13 / 13 / 26 / 32 / 51 / 39 / 49 / 94 / 61 / 34 / 30 / 24 / 23 / 24 / 18 / 23 / 23 / 25 / 33 / 57 / 62 / 97 / 57 / 38 / 33（按 `tests/README.md` 顺序；`final_smoke_tests` 由 28 增至 33）。新增 5 项断言覆盖 `fitResolutionToBudget` 的 1440×810 交互→480×270、1440×810/1920×1080 停稳→960×540、320×180 小窗不放大，以及 `shadowMapSizeFor(true/false)` 的 512/1024 策略；上一轮 Gamma 回归为 25 套 / 974 项。
+- Release 性能基准（本机当前构建，含阴影、Mipmap/过滤与 sRGB 编码）：960×540 Phong+阴影 131.7 ms/帧、Phong 无阴影 123.0 ms/帧、Gouraud+阴影 48.3 ms/帧、Flat+阴影 41.8 ms/帧；640×360 Phong 62.7 ms、480×270 Phong 38.7 ms、320×180 Phong 21.5 ms；**1440×810 未限幅原生 Phong+阴影 283.3 ms/帧**（停稳上限 960×540 为 131.7 ms/帧，省约 151.6 ms/帧，约 53.5%）。阴影图重建：1024×1024 38.3 ms/次，512×512 19.9 ms/次（省 18.4 ms/次，约 48%）。上一轮 Gamma 的 133.2 / 49.2 / 43.4 ms、480×270 40.0 ms、320×180 22.4 ms 及更早数值仅作历史对比。
+- 桌面实际启动 Release `showroom.exe`：当前环境 `showroom` 窗口 bounds 962×572、客户区 960×540；初始标题为 `Mini 3D Showroom | Phong | shadows ON | Free Roam | adjust: Camera | plinth 64x12`，画面正常；按 `F` 后标题变为 `... adjust: Key Light ...`，按住 `W` 约 650 ms 的截图为低分辨率连续交互帧，松开约 1.6 s 后自动细化且阴影随主灯移动更新，无报错/崩溃；`P` 进入 `CPU Ray 320x240 (16:9 view)`（4:3 画布等比居中），再按 `P` 返回实时，标题恢复。验证后进程已关闭。当前桌面窗口为 960×540，1440×810 窗口下的停稳上限由上述 `fitResolutionToBudget` 断言覆盖；更早 150% DPI 窗口的显示链验收见提交 `c984391` 与 `docs/devlog/2026-12-31-04.md`。
+- 上一轮 Gamma 的桌面验收（150% DPI）与旧基准保留在 `docs/devlog/2026-12-31-05.md`；本轮未改动 UI、小地图、光追和颜色语义。
 - 三组对照实验仍为空目录；无鼠标视角控制，全部操作由键盘完成。
 
 ## 8. 自测问题
@@ -123,3 +130,6 @@ cmake --build --preset debug
 13. 为什么 Mipmap 的 RGB 平均必须在线性空间做？0 与 255 的 2×2 平均在 sRGB 空间直接平均会得到什么，正确显示值应是多少？
 14. 场景材质的 `diffuse`、灯光颜色、`scene.background` 与贴图 RGB 在 Gamma 约定上有什么不同？哪些数据只做显示值直写？
 15. 实时透明 pass 中目标帧缓冲为什么要先解码再混合？`linearToSrgb8` 的 4096 段表与精确 `linearToSrgb` 的关系是什么？
+16. 为什么灯/挡光板拖动也要设置 `continuousMotion`？不设置会让阴影图与主画面分辨率走哪条路径？
+17. 停稳后为什么必须先重建 1024×1024 阴影图再细化主画面？如果继续沿用拖动期的 512×512 阴影图会有什么问题？
+18. 1440×810 窗口停稳后为什么只渲染 960×540？`Viewport::present` 如何显示它，怎样保证不变形？为什么 320×180 小窗不会被强行放大到 480×270？
