@@ -18,7 +18,9 @@
 > - **自由曲面采样密度**：按 `Z` / `X` 在 24×6、32×8、48×10、64×12（默认）、96×16、128×24 六档 `radialSegments × heightSegments` 间实时降/升（到两端后停住并在控制台提示），重建实时与光追共用场景中的展台网格（默认 1,664 面；文件头保留 `EllipsePlinthSpec` 构造参数入口），窗口标题显示当前档位。
 > - **验证**：Debug/Release 均可配置构建；24 套测试共 966 项全部通过（含 `image_tests` 26 项、房间 23 项、小地图 62 项、光追直接光照 57 项、`final_smoke_tests` 33 项）。当前 Release 基准（本机实测，含阴影与 Mipmap/过滤、不含 Gamma 编码）约为：960×540 Phong 110.0 ms/帧、Gouraud 42.1 ms/帧、Flat 35.9 ms/帧；480×270 交互帧下 Phong 33.4 ms/帧、320×180 下 19.2 ms/帧；停稳原生帧 1440×810 为 239.0 ms/帧、1920×1080 为 416.3 ms/帧（960×540 快速预览约 110.0 ms/帧）。拖动时 256×256 阴影图重建 15.7 ms/次、512×512 为 20.7 ms/次，停稳 1024×1024 为 39.1 ms/次（数值有约 1–2 ms 波动；阴影重建主要成本是逐面几何处理，因此 512→256 实测约省 5 ms/次）。此前 Gamma 版本的 131.7 / 48.3 / 41.8 ms 等数值仅作历史对比。
 >
-> 三组对照实验（`experiments/exp1_clip`、`exp2_shadow`、`exp3_indirect`）按约定仍保持为空，留待实验课/后续完成；鼠标视角控制未实现（任务书只要求漫游与二维导航键鼠交互，当前使用键盘完成全部操作）。
+> - **单变量对照实验（M25）**：三组实验已由独立 CLI `m25_experiments.exe` 完成并生成可提交证据，见 [experiments/README.md](experiments/README.md) 与 [M25 接口说明](docs/guides/M25-experiments-api.md)。实验 1 只移动相机使带纹理地板跨过近裁剪平面，记录新顶点、裁剪参数 `t` 与 UV；实验 2 固定相机/灯/接收面只移动挡光板，记录 P 的相机深度、纹理采样、光源空间深度、阴影图深度和阈值比较；实验 3 固定相机/灯/接收面只移动近处反射目标，记录反射方向、命中实例、`t`、反弹直接光与线性 RGB，并保留直接光对照图。三组均有运行前 `prediction.md`、实测日志/截图和按课程模板填写的 `experiment_record.md`。
+>
+> 鼠标视角控制未实现（任务书只要求漫游与二维导航键鼠交互，当前使用键盘完成全部操作）；三组实验不占用实时窗口按键，通过独立命令行程序复跑。
 >
 > 以下 M1–M24 的分阶段说明保留为开发历史：其中“尚未接入实时窗口/未完成”等字样描述的是相应阶段当时的状态；最终整合状态以本框与“操作说明”为准。
 
@@ -80,6 +82,7 @@
 | M22 射线生成与求交 | [M22-ray-intersection-api.md](docs/guides/M22-ray-intersection-api.md) |
 | M23 直接光照与硬阴影 | [M23-direct-lighting-api.md](docs/guides/M23-direct-lighting-api.md) |
 | M24 一次镜面间接光 | [M24-indirect-lighting-api.md](docs/guides/M24-indirect-lighting-api.md) |
+| M25 单变量对照实验 | [M25-experiments-api.md](docs/guides/M25-experiments-api.md) |
 | 最终整合（实时渲染/光追/交互） | [final-integration-api.md](docs/guides/final-integration-api.md) |
 | 任务书符合性审查记录（2026-12-31） | [任务书符合性审查-2026-12-31.md](docs/任务书符合性审查-2026-12-31.md) |
 
@@ -148,7 +151,7 @@ PBL/
 ├── docs/                     # 开发日志与交付文档
 │   ├── DEVLOG.md             # 开发日志索引（每条记录在 devlog/ 下）
 │   ├── devlog/               # 逐条开发记录：YYYY-MM-DD-NN.md
-│   ├── guides/               # 模块接口说明：README 索引 + M1–M24 实际接口
+│   ├── guides/               # 模块接口说明：README 索引 + M1–M25 实际接口
 │   ├── 任务书符合性审查-2026-12-31.md  # 对照任务书的偏离清单与整改记录
 │   └── images/
 │       ├── showroom-topview-plan.png    # 场景俯视规划图（程序绘制）
@@ -192,7 +195,7 @@ PBL/
 │   ├── shadow/               # M14 光源深度图 LightDepthMap + M15 阴影比较 Shadow（已完成）
 │   ├── raytrace/             # M22 Ray / Intersect / RayScene、M23 RayLighting、M24 RayIndirect 已完成
 │   ├── nav/                  # M20 TourRoute / TourPlayer、M21 Minimap（路线、播放器与二维导航小地图已完成）
-│   └── experiment/           # 对照实验的控制与记录钩子（规划）
+│   └── experiment/           # M25 三组单变量对照实验驱动与 CLI（已完成）
 ├── tests/                    # 单元测试：按模块分目录，见 tests/README.md
 │   ├── common/console_utf8.h # Windows 测试控制台 UTF-8 辅助
 │   ├── math/unit_tests.cpp   # M1（可执行目标仍叫 unit_tests）
@@ -232,7 +235,7 @@ PBL/
 └── .gitignore
 ```
 
-最终整合后，各阶段接口仍保留在各自模块中，由 `src/app/GalleryScene.*` 统一装配场景，由 `src/render/SoftwareRenderer.*` 统一绘制。`main.cpp` 负责键盘状态机、动态分辨率、灯光/挡光板编辑、光源深度图查看与 CPU 光追快照；`Viewport` 只处理窗口输入与像素显示（DPI 感知、按尺寸 1:1 或双线性等比显示）。`src/raytrace/` 的 `RayLighting.*`/`RayIndirect.*` 复用同一场景，包含半透明 alpha 合成；`src/nav/Minimap.*` 按帧缓冲尺寸缩放并显示当前挡光板位置。各阶段的历史实现细节、验证数字与踩坑记录见对应接口文档和 `docs/devlog/`；本轮接口变化汇总见 [final-integration-api.md](docs/guides/final-integration-api.md)。
+最终整合后，各阶段接口仍保留在各自模块中，由 `src/app/GalleryScene.*` 统一装配场景，由 `src/render/SoftwareRenderer.*` 统一绘制。`main.cpp` 负责键盘状态机、动态分辨率、灯光/挡光板编辑、光源深度图查看与 CPU 光追快照；`Viewport` 只处理窗口输入与像素显示（DPI 感知、按尺寸 1:1 或双线性等比显示）。`src/raytrace/` 的 `RayLighting.*`/`RayIndirect.*` 复用同一场景，包含半透明 alpha 合成；`src/nav/Minimap.*` 按帧缓冲尺寸缩放并显示当前挡光板位置；`src/experiment/` 的 M25 驱动在独立最小场景中调用既有裁剪/光栅化/阴影/光追接口完成三组实验，不改变实时路径。各阶段的历史实现细节、验证数字与踩坑记录见对应接口文档和 `docs/devlog/`；本轮接口变化汇总见 [final-integration-api.md](docs/guides/final-integration-api.md)。
 
 ### 最终整合架构补充
 
@@ -242,7 +245,7 @@ PBL/
 - `src/main.cpp`、`src/app/RealtimeQuality.h` 与 `src/app/Viewport.h/.cpp`：`main.cpp` 把实时着色、阴影开关、`F` 目标选择、主灯/挡光板位置约束、`R` 复位、深度图查看、`P` 光追快照、`I` 直接/间接对比与分阶段分辨率调度串起来；`RealtimeQuality.h` 集中定义 480×270 交互像素预算、960×540 预览像素预算、`FrameStage { Interactive, Preview, Native }`、`renderResolutionFor`（原生停稳返回当前窗口客户区尺寸）以及拖动 256×256 / 停稳 1024×1024 的阴影图策略；`Viewport` 负责 freeglut 键鼠输入、按键脉冲、按帧截止时间补足间隔的定时器、DPI 感知、reshape 跟踪与 CPU 帧缓冲显示（同尺寸 1:1，不同尺寸双线性等比居中）。
 - `src/raytrace/RayTextures.*`、`RayLighting.*`、`RayIndirect.*`：光追不再跳过 `opacity < 1` 材质，加载全部 16 个材质贴图槽并按 alpha 合成；主射线、间接反射射线与阴影射线遇到半透明表面时累计透射率后继续传播（半透明路径最多 16 层），未穿透则返回硬阴影。光追视图仍复用纯 CPU 实现，在 `showroom` 内按 `P` 对当前帧取快照；320×240 画布中居中渲染 320×180 有效画面，与实时相机保持同一 16:9 投影参数，直接/一次镜面间接由 `I` 切换。
 - `src/nav/Minimap.*`：小地图尺寸按当前帧缓冲短边做比例缩放，动态分辨率帧拍与静止细化帧在屏幕上的物理尺寸一致；`drawGalleryMinimap` 接收当前挡光板中心，紫色挡光板标记随主程序中的移动实时更新。
-- `tests/final/final_smoke.cpp` 增加整合冒烟与性能基准，CMake 目标为 `final_smoke_tests`；三组对照实验目录未改动。
+- `tests/final/final_smoke.cpp` 增加整合冒烟与性能基准，CMake 目标为 `final_smoke_tests`；三组对照实验由 `src/experiment/` 的 `m25_experiments` 目标独立运行，输出到 `experiments/`。
 
 ## 环境要求
 
@@ -468,6 +471,8 @@ cmake --build --preset release
 
 `final_smoke_tests` 是 2026-12-31 最终整合的跨模块冒烟与性能基准：检查场景贴图/透明槽加载（16 个材质贴图槽、2 个透明材质槽）、实时 Flat/Gouraud/Phong 与阴影开关、光源深度图视图、灯光/挡光板移动后阴影图重建、动态分辨率与小地图缩放/挡光板标记、展台六档采样密度及面数、320×240 光追画布与上下黑边、直接/间接光追差异、当前相机状态复用及透明光追一致性；`RealtimeQuality` 的 5 项断言覆盖 1440×810 交互→480×270、1440×810/1920×1080 预览→960×540、原生阶段→各自窗口尺寸、320×180 小窗不放大、阴影图 256/1024 策略，并输出 1440×810 与 1920×1080 原生帧等基准，共 33 项。它读取真实素材并运行较慢，默认不注册进 CTest；全部 24 套合计 966 项，均可由 `build/debug`（或 `build/release`）直接运行。
 
+M25 的三组单变量对照实验由 `m25_experiments.exe` 离线运行并写出截图/日志：实验 1 只移动相机跨近裁剪平面，实测 `clipped 0→1`、`vertices 3→4`、新顶点 `t=0.558309`、`UV=(1.325072,1.325072)`、屏幕三角形 `1→2`；实验 2 只移动挡光板，接收点 P 的相机深度 `3.577709` 与纹理采样保持不变，而阴影图 depth `1.854278→4.271007`、阈值 `1.910645→4.327374`、`visibility 0→1`、像素 `(27,26,24)→(192,173,147)`；实验 3 只移动近处红方块，反射命中由 `near_red(t=1.356225)` 变为 `far_green(t=3.056225)`，接收点线性 RGB 由 `(0.786590,0.297921,0.320932)` 变为 `(0.305253,0.870409,0.371824)`，中心 RGBA `(201,76,82)→(78,222,95)`。运行前预测、完整日志、截图和课程模板记录见 [experiments/README.md](experiments/README.md)；接口、约束与自测题见 [M25-experiments-api.md](docs/guides/M25-experiments-api.md)。
+
 窗口显示没有自动截图测试：M7 的实际验收图为 ![M7 线框三角形](docs/images/m7-wireframe.png)；M8 的近平面裁剪线框为 ![M8 裁剪线框](docs/images/m8-clip-wireframe.png)；M9 的正面保留、背面参考轮廓与退化点标记为 ![M9 屏幕绕序线框](docs/images/m9-winding-wireframe.png)；M10 的透视校正填充三角形为 ![M10 填充三角形](docs/images/m10-raster-triangle.png)；M11 的绿色外圈与橙色内三角形为 ![M11 Z-Buffer 遮挡](docs/images/m11-zbuffer.png)；M12 的 8×8 朝向图四边形为 ![M12 纹理四边形](docs/images/m12-texture-quad.png)；M13 的三球局部光照为 ![M13 局部光照](docs/images/m13-lighting.png)。M12 验收实际运行 `showroom.exe`，控制台为 `triangle 1=72000`、`triangle 2=24000`、`total=96000`（片元/写入/采样同数）；通过桌面操作验证单次 `Esc` 能关闭窗口，未读取进程退出码。M13 窗口标题为 `Mini 3D Showroom - M13 - Lighting`，控制台输出 `M13: Flat / Gouraud / Phong spheres rendered`，截图中左球面片明显、中球平滑、右球高光集中；同样验证了单次 `Esc` 关闭窗口，未读取进程退出码，也未独立验证标题栏关闭按钮。M14 的灰度光源深度图为 ![M14 光源深度图](docs/images/m14-light-depth-map.png)。M14 窗口标题为 `Mini 3D Showroom - M14 - Light Depth Map`，控制台输出 `M14: light depth map 960x540, 336383 pixels written`；截图中地板与三个球按到灯眼的距离从亮到暗变化，没有计入阴影比较。单次 `Esc` 后窗口进程退出，标准错误为空；未读取进程退出码，也未独立验证标题栏关闭按钮。M15 的三球落地阴影为 ![M15 阴影比较](docs/images/m15-shadow-comparison.png)。M15 窗口标题为 `Mini 3D Showroom - M15 - Shadow Comparison`，控制台输出 `M15: shadow map 1024x1024, 745332 pixels written` 与 `M15: shadows active, 352074 shaded fragments, 14936 pixels differ from no-shadow`；截图中三个橙铜色 Phong 球的高光清晰，并各自在蓝灰地板上投出深色阴影。同一次回归的 14 套测试全部通过，合计 511 项，0 失败；单次 `Esc` 后窗口关闭，后台等待进程读到退出码 0。M16 的房间画面为 ![M16 房间画面](docs/images/m16-room-shell.png)。M16 主窗口标题为 `Mini 3D Showroom - M16 - Room Shell`，控制台输出 `M16: room 12.0 x 5.0 x 12.0, 12 triangles, 6 materials` 与 `M16: scene 3084 triangles, 615436 shaded fragments, 1048576 shadow pixels written`；15 套测试合计 529 项、0 失败。该图是与交付程序相同参数的 960×540 CPU 帧缓冲导出，不是本轮桌面截图：验收时桌面自动化控件关闭，未重新取得窗口截图，也未重新发送单次 `Esc`；已实际确认窗口标题、进程响应、控制台输出、优雅关闭与退出码 0。M17 的椭圆展台画面为 ![M17 椭圆展台](docs/images/m17-ellipse-plinth.png)，是实际运行窗口的 960×540 客户端区域桌面截图；M17 标题为 `Mini 3D Showroom - M17 - Ellipse Plinth`，控制台输出 `M16: room 12.0 x 5.0 x 12.0, 12 triangles, 6 materials`、`M17: plinth 6.4 x 0.6 x 4.4, 1664 triangles, 2 materials, 64 x 12 samples`、`M16: scene 4748 triangles, 738395 shaded fragments, 1048576 shadow pixels written`；16 套测试合计 552 项、0 失败。向窗口投递 `WM_KEYDOWN`/`WM_KEYUP` 的 `VK_ESCAPE` 后进程退出、后台读到退出码 0（本轮桌面自动化不可用，未用物理键盘验证），未单独验证标题栏关闭按钮。 M18 的展厅初始布局画面为 ![M18 展厅初始布局](docs/images/m18-gallery-layout.png)，是实际运行窗口的 960×540 客户端区域桌面截图；M18 标题为 `Mini 3D Showroom - M18 - Gallery Layout`，控制台输出 `M18: 9 exhibits placed, 4 corner stands, 1 baffle, 2 translucent materials skipped`、`M18: scene 65306 triangles, 632225 shaded fragments, 1048576 shadow pixels written`；17 套测试合计 577 项、0 失败。本轮 Computer Use 在会话中关闭，Esc 通过向窗口句柄投递 `WM_KEYDOWN`/`WM_KEYUP` 的 `VK_ESCAPE` 验证，进程退出、后台读到退出码 0（未用物理键盘验证），未单独验证标题栏关闭按钮；截图可见 9 件展品、4 个角座和右侧挡光板，油灯玻璃/火焰两个透明材质组已跳过。
 
 M19 的漫游画面为 ![M19 相机漫游](docs/images/m19-camera-roam.png)，是实际运行窗口的 960×540 客户端区域桌面截图。主窗口标题为 `Mini 3D Showroom - M19 - Camera Roam`；`--clean-first` 完整重建 118 步成功，十八套测试合计 610 项、0 失败。初始画面与 M18 交付截图逐像素相同；向该窗口投递 `W` 与 `→` 的按下/抬起消息后得到不同的更近右转视角，`R` 后回到初始展厅视角；再按住 `E` 抬升得到截图中的高机位俯看画面，9 件展品、贴图与阴影仍正常。`Esc` 后后台等待进程读到退出码 0、标准错误为空，启动输出为 `M18: 9 exhibits placed, 4 corner stands, 1 baffle, 2 translucent materials skipped`、`M19: WASD move, Q/E down/up, arrows look, R reset, Esc exit`、`M19: scene 65306 triangles, 632225 shaded fragments, 1048576 shadow pixels written`，退出汇总为 `M19: camera exit at (0.00, 3.69, 5.85), yaw 0.0 deg, pitch -11.0 deg, 10 frames rendered`。输入验收使用窗口消息，不是物理键盘；鼠标、标题栏关闭按钮与失焦场景未单独验证。
@@ -528,7 +533,7 @@ M24 的一次镜面间接光追图为 ![M24 一次镜面间接光追图](docs/im
 | `Esc` | 退出程序 |
 | 关闭窗口按钮 | 退出程序 |
 
-按住多个移动键时按合成方向等速移动，遇到房间安全盒边界会停住。路线模式忽略移动/转向按键，按 `T` 退回手动后从当前姿态继续。按 `M` 只切换右上角二维导航小地图，不暂停计时器或修改相机；小地图按帧缓冲分辨率等比例缩放（480×270 交互帧、960×540 预览帧与原生细化帧在屏幕上的面板物理大小一致），挡光板紫色标记跟随 `F` 调整后的实际位置。当 `F` 选中的是主灯或挡光板时，`W/A/S/D` 与 `Q/E` 改为移动该对象（灯的高度受 0.35–4.7 m 限制，挡光板贴地水平移动），每次移动都会重建主灯相机、深度图和阴影绑定；`R` 恢复该对象初始位置。光追视图使用进入瞬间的相机、灯光、挡光板和阴影开关状态，按 `I` 会在相同状态下重新计算直接光图与一次镜面图，按 `P` 退出后继续实时操作。连续移动时程序按 480×270 交互分辨率渲染；停稳后先重建 1024×1024 阴影图并以 960×540 输出快速预览，再在下一空闲帧按窗口原生物理像素 1:1 细化。光追画布为 320×240，有效光线区域 320×180 居中，上下各 30 像素黑边；该有效画面沿用实时相机 16:9 投影，不改变 FOV/视点。三组对照实验目录保持为空，未添加实验按键。
+按住多个移动键时按合成方向等速移动，遇到房间安全盒边界会停住。路线模式忽略移动/转向按键，按 `T` 退回手动后从当前姿态继续。按 `M` 只切换右上角二维导航小地图，不暂停计时器或修改相机；小地图按帧缓冲分辨率等比例缩放（480×270 交互帧、960×540 预览帧与原生细化帧在屏幕上的面板物理大小一致），挡光板紫色标记跟随 `F` 调整后的实际位置。当 `F` 选中的是主灯或挡光板时，`W/A/S/D` 与 `Q/E` 改为移动该对象（灯的高度受 0.35–4.7 m 限制，挡光板贴地水平移动），每次移动都会重建主灯相机、深度图和阴影绑定；`R` 恢复该对象初始位置。光追视图使用进入瞬间的相机、灯光、挡光板和阴影开关状态，按 `I` 会在相同状态下重新计算直接光图与一次镜面图，按 `P` 退出后继续实时操作。连续移动时程序按 480×270 交互分辨率渲染；停稳后先重建 1024×1024 阴影图并以 960×540 输出快速预览，再在下一空闲帧按窗口原生物理像素 1:1 细化。光追画布为 320×240，有效光线区域 320×180 居中，上下各 30 像素黑边；该有效画面沿用实时相机 16:9 投影，不改变 FOV/视点。三组对照实验不占用实时窗口按键，使用独立 CLI `m25_experiments.exe` 复跑，见 `experiments/README.md`。
 
 ## Git 协作约定
 
@@ -546,6 +551,13 @@ git diff --check
 仓库使用 `.gitattributes` 统一文本换行为 LF；Windows 批处理文件保留 CRLF。
 
 ## 实验记录规范
+
+M25 的实际记录和复跑方法见 [experiments/README.md](experiments/README.md)：三组运行前预测在 `experiments/expN_*/prediction.md`，Release 日志和 PNG 已生成，模板化正式记录为各组 `experiment_record.md`，接口与设计约束见 [M25-experiments-api.md](docs/guides/M25-experiments-api.md)。复跑命令：
+
+```powershell
+cmake --build --preset release --target m25_experiments
+.\build\release\m25_experiments.exe
+```
 
 每个实验目录至少包含：
 
@@ -569,7 +581,7 @@ git diff --check
 - [x] Phase 5：阴影比较、可移动灯光和挡光物体（M14 光源深度图 24 项、M15 阴影比较 18 项已完成；主灯与挡光板已接入可移动交互并实时重建阴影）
 - [x] Phase 6：M16 房间几何（23 项）、M17 椭圆自由曲面展台（23 项）、M18 角座/挡光板与 9 件展品摆放（25 项）、M19 相机漫游与键盘观察（33 项）、M20 Bézier 样条参观路线与停靠控制（57 项）、M21 二维导航小地图与 CPU 二维绘制（62 项）已完成（二十套合计 734 项）
 - [x] Phase 7：M22 射线生成、解析求交与 BVH 最近命中（97 项）、M23 基色贴图、Blinn–Phong 直接光照与硬阴影光追（57 项）、M24 一次镜面间接光与离线出图（38 项）已完成；2026-12-31 最终整合将实时窗口、场景纹理/透明、交互光照/阴影/深度图、当前漫游帧 CPU 光追与展台密度调节接入，并新增 `final_smoke_tests`（28 项）；同日后续完成显示链路（DPI 感知、1:1/双线性等比显示、移动固定像素预算）与纹理 Mipmap/双线性/三线性过滤，并完成交互性能收尾（灯/挡光板拖动进入 480×270 交互帧、拖动阴影图 256→停稳 1024；`final_smoke_tests` 33 项）；随后停稳显示改为“先 960×540 快速预览、再按窗口原生物理像素 1:1 细化”，不再设固定停稳像素上限；Gamma 色彩管线曾短暂接入，经确认后于同日撤销，测试保持为二十四套合计 966 项
-- [ ] Phase 8：三个对照实验与记录
+- [x] Phase 8：三个对照实验与记录——M25 `m25_experiments` 已完成三组最小场景/单变量实验、运行前预测、Release 日志与截图、课程模板三份 `experiment_record.md`
 - [ ] Phase 9：工程整理、复现说明和验收演练
 
 ## 模块负责人

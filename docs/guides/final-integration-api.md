@@ -2,7 +2,7 @@
 
 > 返回 [接口文档索引](README.md) ｜ [项目 README](../../README.md)
 >
-> **状态：已实现并验证（2026-12-31）。** 本页记录 M1–M24 接入最终交付窗口后的跨模块约定与接口变化。M4/M10/M15/M16/M19/M21/M23/M24 各页保留阶段实现与历史验证；凡是与最终接口冲突之处，以本页和当前头文件为准。三组对照实验（`experiments/exp1_clip`、`exp2_shadow`、`exp3_indirect`）按用户要求仍为空。
+> **状态：已实现并验证（2026-12-31）。** 本页记录 M1–M24 接入最终交付窗口后的跨模块约定与接口变化。M4/M10/M15/M16/M19/M21/M23/M24 各页保留阶段实现与历史验证；凡是与最终接口冲突之处，以本页和当前头文件为准。三组对照实验已由 M25 独立离线 CLI 完成，见 [M25-experiments-api.md](M25-experiments-api.md) 与 [experiments/README.md](../../experiments/README.md)。
 
 ## 1. 最终运行入口与职责
 
@@ -15,6 +15,7 @@
 | `src/app/Viewport.h/.cpp` | 只负责 freeglut 开窗、DPI 感知/客户区跟踪、键鼠按住状态/脉冲、按帧截止时间补足间隔的定时回调、标题刷新与显示 CPU 帧缓冲（同尺寸 1:1，异尺寸双线性等比） |
 | `src/raytrace/RayLighting.*`、`RayIndirect.*` | 当前场景的 CPU 光追：直接光、至多一次镜面反射、半透明 alpha 合成 |
 | `tests/final/final_smoke.cpp` | 跨模块集成冒烟、状态断言与性能基准（CMake 目标 `final_smoke_tests`，33 项） |
+| `src/experiment/M25Experiments.*`、`m25_main.cpp` | 三组单变量对照实验离线驱动与 CLI，写出日志、截图；含运行前 `prediction.md` 与模板化 `experiment_record.md` |
 
 ## 2. 场景与纹理
 
@@ -105,7 +106,7 @@ cmake --build --preset debug
 - Release 性能基准（本机当前构建，含阴影、Mipmap/过滤、不含 Gamma 编码；定时器节拍修正 + 拖动阴影 256 后）：960×540 Phong+阴影 110.0 ms/帧、Gouraud+阴影 42.1 ms/帧、Flat+阴影 35.9 ms/帧、Phong 无阴影 99.9 ms/帧；640×360 Phong 53.9 ms、480×270 Phong 33.4 ms、320×180 Phong 19.2 ms；**停稳原生帧 1440×810 为 239.0 ms/帧、1920×1080 为 416.3 ms/帧**（960×540 快速预览约 110.0 ms/帧）。阴影图重建：1024×1024 39.1 ms/次，512×512 20.7 ms/次，256×256 15.7 ms/次（数值有约 1–2 ms 波动；主要成本是 65,303 面的逐面几何处理，512→256 实测约省 5 ms/次）。交互定时器修正消除了每帧渲染后额外空等 16 ms 的固定延迟，实际拖动帧率需结合当前帧耗时与阴影重建开销观察。历史 Gamma 版本的 131.7 / 48.3 / 41.8 ms 等数值仅作对比。
 - 桌面最终回归（停稳原生细化，无 Gamma）：当前环境 `showroom` 窗口 bounds 962×572、客户区 960×540；初始标题为 `Mini 3D Showroom | Phong | shadows ON | Free Roam | adjust: Camera | plinth 64x12`，画面正常且为原深色对比。用 Win32 `ShowWindow(..., SW_MAXIMIZE)` 最大化到 bounds 2560×1392（客户区约 2560×1360）后初始停稳帧清晰；按住 `W` 约 450 ms 抓屏为低分辨率双线性放大，松开约 1.6 s 后抓屏恢复为清晰的窗口原生帧（砖缝、雕塑与展品细节可辨），验证结束后进程已关闭。更早的 150% DPI 双线性显示验收见 `docs/devlog/2026-12-31-04.md`。
 - 历史（Gamma 启用时）的 25 套 979 项与 `docs/devlog/2026-12-31-05.md`、`docs/devlog/2026-12-31-06.md` 中的基准仅作记录；Gamma 撤销见 `docs/devlog/2026-12-31-07.md` 与任务书符合性审查第十六章；停稳原生细化见 `docs/devlog/2026-12-31-08.md` 与第十七章。
-- 三组对照实验仍为空目录；无鼠标视角控制，全部操作由键盘完成。
+- M25 三组对照实验已由 `m25_experiments.exe` 在独立最小场景中完成并生成证据，详见 [M25-experiments-api.md](M25-experiments-api.md)；实时窗口不添加实验按键。无鼠标视角控制，全部操作由键盘完成。
 
 ## 8. 自测问题
 
