@@ -89,6 +89,35 @@ namespace
         }
         return count == 2;
     }
+
+    bool uvRangeMatches(const Mesh &mesh, int materialIndex, float expectedMaxU,
+                        float expectedMaxV)
+    {
+        bool found = false;
+        float minU = 1.0e9F, minV = 1.0e9F, maxU = -1.0e9F, maxV = -1.0e9F;
+        for (const Face &face : mesh.faces)
+        {
+            if (face.materialIndex != materialIndex)
+            {
+                continue;
+            }
+            for (const Vertex &vertex : face.vertices)
+            {
+                if (!vertex.hasTexCoord || !std::isfinite(vertex.texCoord.x) ||
+                    !std::isfinite(vertex.texCoord.y))
+                {
+                    return false;
+                }
+                minU = std::min(minU, vertex.texCoord.x);
+                minV = std::min(minV, vertex.texCoord.y);
+                maxU = std::max(maxU, vertex.texCoord.x);
+                maxV = std::max(maxV, vertex.texCoord.y);
+                found = true;
+            }
+        }
+        return found && near(minU, 0.0F) && near(minV, 0.0F) && near(maxU, expectedMaxU) &&
+               near(maxV, expectedMaxV);
+    }
 } // namespace
 
 int runRoomTests()
@@ -235,6 +264,34 @@ int runRoomTests()
         check(tiny.faces.size() == 12 && tiny.materials.size() == 6 &&
                   near(totalArea(tiny), 6.0F, 1.0e-4F),
               "a unit room remains a closed 12-triangle shell with area 6");
+    }
+
+    std::printf("Room geometry: UV tiling\n");
+    check(uvRangeMatches(room, 0, 5.0F, 4.0F) && uvRangeMatches(room, 1, 5.0F, 4.0F),
+          "floor and ceiling cover their size at the 2 m default tile scale");
+    // 侧墙的水平边沿 Z（深度 8 m），前/后墙的水平边沿 X（宽度 10 m）。
+    check(uvRangeMatches(room, 2, 3.2F, 1.6F) && uvRangeMatches(room, 3, 3.2F, 1.6F),
+          "side walls cover their depth at the 2.5 m default tile scale");
+    check(uvRangeMatches(room, 4, 4.0F, 1.6F) && uvRangeMatches(room, 5, 4.0F, 1.6F),
+          "front and back walls cover their width at the 2.5 m default tile scale");
+    {
+        RoomSpec custom;
+        custom.width = 10.0F;
+        custom.height = 4.0F;
+        custom.depth = 8.0F;
+        custom.floorTileSize = 2.5F;
+        custom.wallTileSize = 2.0F;
+        const Mesh tiled = makeRoomMesh(custom);
+        check(uvRangeMatches(tiled, 0, 4.0F, 3.2F) && uvRangeMatches(tiled, 2, 4.0F, 2.0F),
+              "custom tile sizes change floor and wall UV density");
+    }
+    {
+        RoomSpec zeroTile = spec;
+        zeroTile.wallTileSize = 0.0F;
+        RoomSpec infiniteTile = spec;
+        infiniteTile.floorTileSize = std::numeric_limits<float>::infinity();
+        check(makeRoomMesh(zeroTile).empty() && makeRoomMesh(infiniteTile).empty(),
+              "non-positive or non-finite tile sizes return an empty mesh");
     }
 
     return g_failures;

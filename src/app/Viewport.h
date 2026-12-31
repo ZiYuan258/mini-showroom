@@ -19,6 +19,9 @@ public:
     // title: 窗口标题
     Viewport(int width, int height, const std::string &title);
 
+    // 更新窗口标题。用于显示当前着色模式、阴影/深度图/光追状态。
+    void setTitle(const std::string &title);
+
     // 把 CPU 帧缓冲显示到窗口；与帧缓冲尺寸不同时按最近邻拉伸铺满窗口。
     // 只搬运颜色像素并做上下翻转，不读取深度缓冲、不做任何渲染计算。
     void present(const Framebuffer &framebuffer);

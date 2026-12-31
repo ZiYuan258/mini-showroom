@@ -122,6 +122,104 @@ namespace
         }
         return clamp01(direct + multiply(weight, indirectRadiance));
     }
+
+    // 主射线版本：允许穿过半透明表面前往第一个不透明表面，并在该不透明表面
+    // 发射至多一条镜面反射射线；反射射线只做直接光 + 半透明合成，不再递归反射。
+    Vec3 shadePrimaryPath(const Scene &scene, const RayScene &geometry, const RayTextures &textures,
+                          const Ray &ray, bool shadowsEnabled, RayIndirectStats &stats,
+                          bool &anyHit) noexcept
+    {
+        const Vec3 background = clamp01(scene.background);
+        Vec3 accumulated{};
+        float throughput = 1.0F;
+        float tMin = 0.0F;
+        anyHit = false;
+        for (int layer = 0; layer < 16; ++layer)
+        {
+            RayHit hit;
+            if (!geometry.intersect(ray, tMin, std::numeric_limits<float>::infinity(), hit))
+            {
+                accumulated += background * throughput;
+                break;
+            }
+            anyHit = true;
+            RaySurface surface;
+            if (!sampleRaySurface(scene, ray, hit, textures, surface))
+            {
+                accumulated += background * throughput;
+                break;
+            }
+
+            RayShadowStats layerShadow;
+            const Vec3 direct =
+                shadeRayDirect(scene, geometry, textures, ray, hit, shadowsEnabled, &layerShadow);
+            stats.shadowRays += layerShadow.shadowRays;
+            stats.shadowBlocked += layerShadow.shadowBlocked;
+
+            const float alpha = std::clamp(surface.alpha, 0.0F, 1.0F);
+            if (alpha < 0.9999F)
+            {
+                accumulated += direct * (throughput * alpha);
+                throughput *= (1.0F - alpha);
+                if (throughput <= 1.0e-4F)
+                {
+                    break;
+                }
+                const float bias = std::max(kRaySurfaceBias, length(hit.point) * 1.0e-4F);
+                tMin = hit.t + bias;
+                if (layer == 15)
+                {
+                    accumulated += background * throughput;
+                }
+                continue;
+            }
+
+            Vec3 surfaceRadiance = direct;
+            const Vec3 weight{finiteWeight(surface.specular.x), finiteWeight(surface.specular.y),
+                              finiteWeight(surface.specular.z)};
+            Vec3 reflectedDirection;
+            bool canReflect = std::max({weight.x, weight.y, weight.z}) > 1.0e-6F &&
+                              reflectDirection(ray.direction, surface.normal, reflectedDirection);
+            if (canReflect)
+            {
+                const Vec3 outward = dot(hit.geometricNormal, ray.direction) < 0.0F
+                                         ? hit.geometricNormal
+                                         : -hit.geometricNormal;
+                canReflect = dot(reflectedDirection, outward) > 0.0F;
+            }
+            Ray reflectionRay;
+            if (canReflect)
+            {
+                const float bias = std::max(kRaySurfaceBias, length(hit.point) * 1.0e-4F);
+                const Vec3 reflectionOrigin =
+                    offsetRayOrigin(hit.point, hit.geometricNormal, ray.direction, bias);
+                canReflect = makeRayDirection(reflectionOrigin, reflectedDirection, reflectionRay);
+            }
+            if (canReflect)
+            {
+                ++stats.reflectionRays;
+                bool bounceHit = false;
+                RayShadowStats bounceShadow;
+                const Vec3 bounceRadiance = traceRayDirectPath(
+                    scene, geometry, textures, reflectionRay, shadowsEnabled, &bounceShadow,
+                    &bounceHit);
+                stats.shadowRays += bounceShadow.shadowRays;
+                stats.shadowBlocked += bounceShadow.shadowBlocked;
+                if (bounceHit)
+                {
+                    ++stats.reflectionHits;
+                }
+                else
+                {
+                    ++stats.reflectionMisses;
+                }
+                surfaceRadiance = clamp01(direct + multiply(weight, bounceRadiance));
+            }
+            accumulated += surfaceRadiance * throughput;
+            break;
+        }
+        return clamp01(accumulated);
+    }
 } // namespace
 
 bool reflectDirection(const Vec3 &incidentDirection, const Vec3 &normal, Vec3 &out) noexcept
@@ -180,34 +278,50 @@ bool renderRayIndirect(const Scene &scene, const RayScene &geometry, const RayTe
 
     const int width = framebuffer.width();
     const int height = framebuffer.height();
-    const Color32 background = toColor32(scene.background);
     for (int y = 0; y < height; ++y)
     {
         for (int x = 0; x < width; ++x)
         {
+            ++local.primaryRays;
             Ray ray;
             if (!makeCameraRay(scene.camera, x, y, width, height, ray))
             {
-                ++local.primaryRays;
                 ++local.misses;
-                framebuffer.setPixel(x, y, background);
+                framebuffer.setPixel(x, y, toColor32(scene.background));
                 continue;
             }
-            RayHit hit;
-            if (!geometry.intersect(ray, 0.0F, std::numeric_limits<float>::infinity(), hit))
+            if (!reflectionsEnabled)
             {
-                ++local.primaryRays;
-                ++local.misses;
-                framebuffer.setPixel(x, y, background);
+                RayShadowStats directShadow;
+                bool anyHit = false;
+                const Vec3 color = traceRayDirectPath(scene, geometry, textures, ray,
+                                                       shadowsEnabled, &directShadow, &anyHit);
+                if (anyHit)
+                {
+                    ++local.primaryHits;
+                }
+                else
+                {
+                    ++local.misses;
+                }
+                local.shadowRays += directShadow.shadowRays;
+                local.shadowBlocked += directShadow.shadowBlocked;
+                framebuffer.setPixel(x, y, toColor32(color));
                 continue;
             }
 
             RayIndirectStats pixelStats;
-            const Vec3 color = shadeRayIndirect(scene, geometry, textures, ray, hit, shadowsEnabled,
-                                                reflectionsEnabled, &pixelStats);
-            local.primaryRays += pixelStats.primaryRays;
-            local.primaryHits += pixelStats.primaryHits;
-            local.misses += pixelStats.misses;
+            bool anyHit = false;
+            const Vec3 color = shadePrimaryPath(scene, geometry, textures, ray, shadowsEnabled,
+                                               pixelStats, anyHit);
+            if (anyHit)
+            {
+                ++local.primaryHits;
+            }
+            else
+            {
+                ++local.misses;
+            }
             local.reflectionRays += pixelStats.reflectionRays;
             local.reflectionHits += pixelStats.reflectionHits;
             local.reflectionMisses += pixelStats.reflectionMisses;

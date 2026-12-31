@@ -1,5 +1,7 @@
 # M15 接口使用说明：阴影比较与 depth bias
 
+> **最终整合补充（2026-12-31）**：`ShadowBinding` 增加 `lightViewProjection` 与 `hasLightViewProjection`；渲染一帧前调用 `prepareShadowBinding(binding)` 缓存灯相机宽高比与 `projection * view`，逐片元改用 `shadowVisibilityPrepared(worldPosition, normal, binding)`（与旧 `shadowVisibility` 数学等价）。`shadePointShadowed` 优先使用已准备的 binding。下文 3.2–3.5 描述逐片元重建矩阵的阶段实现，最终接线见 [final-integration-api.md](final-integration-api.md)。
+
 > 返回 [接口文档索引](README.md) ｜ 背景与实现笔记见教学工作区 `pbl/plan/modules/M15-shadow-comparison.md`
 >
 > **状态：已实现（2026-12-30）。** 本层在 `src/shadow/Shadow.h/.cpp` 把 M14 的 `LightDepthMap` 读成遮挡判断，在 `src/shading/Lighting.*` 增加 `shadePointShadowed`，并新增 `tests/shadow/` 的 18 项测试。实际运行 `shadow_tests` **18 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；十四套测试合计 **511 项**全过。`showroom.exe` 当前显示带阴影的三球和地板对照画面。**本层只有 0/1 可见性，不做 PCF、软阴影、gamma 或自动多灯阴影。**
@@ -119,6 +121,8 @@ struct ShadowBinding
     Camera lightCamera{};
     const LightDepthMap *map = nullptr;
     ShadowBias bias{};
+    Mat4 lightViewProjection{};
+    bool hasLightViewProjection = false;
 };
 ```
 
@@ -128,8 +132,17 @@ struct ShadowBinding
 | `lightCamera` | 生成 `map` 时使用的同一台相机；`eye` 应与对应灯的 `position` 相同 |
 | `map` | 指向 `LightDepthMap` 的只读指针；`nullptr` 或空图按全部可见处理；图必须比 binding 活得久 |
 | `bias` | 本次查询使用的 `ShadowBias` |
+| `lightViewProjection` / `hasLightViewProjection` | 由 `prepareShadowBinding` 写入的灯视图投影缓存；调用方通常保持默认值，不要手工伪造 |
 
 `renderLightDepthMap` 会用地图宽高覆盖相机副本的 `aspect`，而调用方传进 binding 的 `lightCamera.aspect` 可能还是场景相机的宽高比。因此 `shadowVisibility` 每次查询前都会复制 `lightCamera` 并调用 `setAspectFromSize(map.width(), map.height())`，不会修改绑定里的相机，也不会修改 `scene`。
+
+```cpp
+ShadowBinding prepareShadowBinding(ShadowBinding binding) noexcept;
+float shadowVisibilityPrepared(const Vec3 &worldPosition, const Vec3 &normal,
+                               const ShadowBinding &binding) noexcept;
+```
+
+`prepareShadowBinding` 对空图保持未准备状态并原样返回；准备成功时仅做一次宽高比修正与矩阵乘法。`shadowVisibilityPrepared` 在地图为空、图越界、灯后方、未写入像素等边界情形下与 `shadowVisibility` 返回值一致，并由 `SoftwareRenderer` 每帧准备一次、所有片元复用，避免逐片元重复建立矩阵。
 
 ### 3.3 `shadowVisibility`
 

@@ -36,5 +36,8 @@ bool barycentricCoordinates(const Vec2 &point, const Vec2 &a, const Vec2 &b, con
 // 光栅化一个已经投影好的屏幕三角形。
 // 返回实际传出的片元个数（= emitFragment 被调用了几次）。
 // 不剔除正面/背面，不写 Framebuffer，不修改 triangle。
+// depthBuffer 非空时必须是长度 viewportWidth*viewportHeight 的当前深度缓冲（NDC z，小=近）：
+// 深度测试失败的覆盖像素会在属性插值前直接跳过，不调用 emitFragment；回调仍负责最终写入。
 std::size_t rasterizeTriangle(const ScreenTriangle &triangle, int viewportWidth, int viewportHeight,
-                              const FragmentSink &emitFragment);
+                              const FragmentSink &emitFragment,
+                              const float *depthBuffer = nullptr);

@@ -113,6 +113,9 @@ namespace
     const std::string kElephantTexture =
         std::string(SHOWROOM_ASSET_DIR) +
         "/models/carving_elephant_textures/carved_wooden_elephant_diff_2k.jpg";
+    const std::string kLampGlassTexture =
+        std::string(SHOWROOM_ASSET_DIR) +
+        "/models/lamp_oil_textures/vintage_oil_lamp_glass_diff_2k_rgba.png";
 }
 
 int runRayLightingTests()
@@ -278,21 +281,23 @@ int runRayLightingTests()
         Material transparent = litMaterial();
         transparent.opacity = 0.5F;
         transparent.hasDiffuseMap = true;
-        transparent.diffuseMapPath = "missing-translucent.png";
+        transparent.diffuseMapPath = kLampGlassTexture;
         mesh.materials = {good, transparent, litMaterial()};
         mesh.faces.push_back(face(vertex({-1, -1, 0}), vertex({1, -1, 0}),
                                   vertex({0, 1, 0}), 0));
         addObject(textured, std::move(mesh));
         std::string error;
-        check(loaded.load(textured, &error) && loaded.textureCount() == 1 &&
-                  loaded.translucentSkipped == 1 && error.empty(),
-              "loader counts one translucent material and loads the opaque map");
-        check(loaded.find(0, 0) != nullptr && loaded.find(0, 1) == nullptr &&
+        check(loaded.load(textured, &error) && loaded.textureCount() == 2 &&
+                  loaded.translucentSkipped == 0 && loaded.translucentMaterials == 1 &&
+                  error.empty(),
+              "loader loads the RGBA map of a translucent material and counts it");
+        check(loaded.find(0, 0) != nullptr && loaded.find(0, 1) != nullptr &&
                   loaded.find(0, 2) == nullptr,
-              "opaque mapped, translucent and unmapped slots are distinguished");
+              "opaque mapped, translucent mapped and unmapped slots are distinguished");
 
         loaded.clear();
         check(loaded.textureCount() == 0 && loaded.translucentSkipped == 0 &&
+                  loaded.translucentMaterials == 0 &&
                   loaded.find(0, 0) == nullptr,
               "clear releases all texture slots and counters");
 
@@ -313,7 +318,8 @@ int runRayLightingTests()
 
         Scene empty = baseScene();
         RayTextures none;
-        check(none.load(empty) && none.textureCount() == 0 && none.translucentSkipped == 0,
+        check(none.load(empty) && none.textureCount() == 0 && none.translucentSkipped == 0 &&
+                  none.translucentMaterials == 0,
               "an empty scene loads without textures");
     }
 
@@ -484,7 +490,84 @@ int runRayLightingTests()
             shadeRayDirect(scene, opaque, textures, ray, hit, true, &translucentIgnored);
         check(nearVec3(throughGlass, unshadowed) && translucentIgnored.shadowRays == 1 &&
                   translucentIgnored.shadowBlocked == 0,
-              "translucent material neither displays nor blocks shadow rays in M23");
+              "buildOpaque omits translucent faces, so they neither appear nor block in that pass");
+
+        RayShadowStats translucentShadow;
+        const Vec3 throughFull =
+            shadeRayDirect(scene, full, textures, ray, hit, true, &translucentShadow);
+        const float attenuated = 0.08F + 0.8F * std::sqrt(0.5F) * 0.5F;
+        check(nearVec3(throughFull, {attenuated, attenuated, attenuated}) &&
+                  translucentShadow.shadowRays == 1 && translucentShadow.shadowBlocked == 1,
+              "full-geometry shadow ray attenuates direct light by the blocker's (1-alpha)");
+    }
+
+    std::printf("Translucent texture alpha and direct-path compositing\n");
+    {
+        Scene scene = baseScene();
+        scene.ambient = {0.2F, 0.2F, 0.2F};
+        Mesh stack;
+        Material opaque = litMaterial();
+        opaque.diffuse = {0.8F, 0.8F, 0.8F};
+        Material translucent = litMaterial();
+        translucent.diffuse = {0.5F, 0.5F, 0.5F};
+        translucent.opacity = 0.5F;
+        stack.materials = {opaque, translucent};
+        stack.faces.push_back(face(vertex({-2.0F, -2.0F, 0.0F}), vertex({2.0F, -2.0F, 0.0F}),
+                                   vertex({0.0F, 2.0F, 0.0F}), 0));
+        stack.faces.push_back(face(vertex({-2.0F, -2.0F, 1.0F}), vertex({2.0F, -2.0F, 1.0F}),
+                                   vertex({0.0F, 2.0F, 1.0F}), 1));
+        addObject(scene, std::move(stack));
+
+        RayScene geometry;
+        RayTextures textures;
+        Framebuffer frame(1, 1);
+        RayRenderStats stats;
+        check(geometry.build(scene) && geometry.triangleCount() == 2 &&
+                  textures.load(scene) && renderRayDirect(scene, geometry, textures, frame, true,
+                                                          &stats),
+              "full-scene direct render accepts a translucent surface in front of an opaque one");
+        const Color32 pixel = frame.pixel(0, 0);
+        check(pixel.r == 33 && pixel.g == 33 && pixel.b == 33 &&
+                  stats.primaryRays == 1 && stats.primaryHits == 1 && stats.misses == 0,
+              "0.5 x 0.10 translucent + 0.5 x 0.16 opaque composites to 0.13 (33/255)");
+
+        Scene textured = baseScene();
+        textured.ambient = {0.0F, 0.0F, 0.0F};
+        Mesh glassMesh;
+        Material glass = litMaterial();
+        glass.opacity = 0.5F;
+        glass.hasDiffuseMap = true;
+        glass.diffuseMapPath = kLampGlassTexture;
+        glassMesh.materials = {glass};
+        Vertex a = vertex({-1.0F, -1.0F, 1.0F});
+        Vertex b = vertex({1.0F, -1.0F, 1.0F});
+        Vertex c = vertex({0.0F, 1.0F, 1.0F});
+        a.hasTexCoord = b.hasTexCoord = c.hasTexCoord = true;
+        a.texCoord = {0.0F, 0.0F};
+        b.texCoord = {1.0F, 0.0F};
+        c.texCoord = {0.0F, 1.0F};
+        glassMesh.faces.push_back(face(a, b, c, 0));
+        addObject(textured, std::move(glassMesh));
+        RayScene texturedGeometry;
+        RayTextures glassTextures;
+        texturedGeometry.build(textured);
+        glassTextures.load(textured);
+        Ray glassRay;
+        RayHit glassHit;
+        RaySurface glassSurface;
+        const bool glassHitOk = centerHit(textured, texturedGeometry, glassRay, glassHit) &&
+                                sampleRaySurface(textured, glassRay, glassHit, glassTextures,
+                                                 glassSurface);
+        const Texture *loadedGlass = glassTextures.find(0, 0);
+        float expectedAlpha = 0.0F;
+        if (loadedGlass != nullptr)
+        {
+            const Texel texel = loadedGlass->sample(glassSurface.u, glassSurface.v);
+            expectedAlpha = 0.5F * texel.a;
+        }
+        check(glassHitOk && loadedGlass != nullptr && glassSurface.alpha > 0.0F &&
+                  glassSurface.alpha < 0.5F && near(glassSurface.alpha, expectedAlpha, 1.0e-4F),
+              "surface alpha multiplies material opacity by the RGBA texture alpha");
     }
 
     std::printf("Shadow-ray range and full-frame background statistics\n");

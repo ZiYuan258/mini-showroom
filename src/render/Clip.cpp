@@ -190,13 +190,55 @@ ClippedPolygon clipTriangle(const ClipTriangle &triangle)
         }
     }
 
+    // 快速路径：完全在视景体内的三角形不必逐面分配临时多边形；
+    // 三个顶点都在同一半空间外时可直接判定为空，避免无效的裁剪与分配。
+    const ClipPlane order[] = {ClipPlane::Near, ClipPlane::Far, ClipPlane::Left,
+                               ClipPlane::Right, ClipPlane::Bottom, ClipPlane::Top};
+    bool allInside = true;
+    for (const ClipPlane plane : order)
+    {
+        bool allOutside = true;
+        for (const ClipVertex &vertex : triangle.vertices)
+        {
+            if (halfSpaceDistance(plane, vertex.clip) < 0.0F)
+            {
+                allInside = false;
+            }
+            else
+            {
+                allOutside = false;
+            }
+        }
+        if (allOutside)
+        {
+            return result;
+        }
+    }
+    // 重合顶点在常规裁剪路径中会合并成退化多边形；含重合顶点的输入不能直接透传。
+    bool hasCoincidentVertices = false;
+    const auto &v = triangle.vertices;
+    for (int i = 0; i < 3; ++i)
+    {
+        for (int j = i + 1; j < 3; ++j)
+        {
+            if (v[i].clip.x == v[j].clip.x && v[i].clip.y == v[j].clip.y &&
+                v[i].clip.z == v[j].clip.z && v[i].clip.w == v[j].clip.w)
+            {
+                hasCoincidentVertices = true;
+            }
+        }
+    }
+    if (allInside && !hasCoincidentVertices)
+    {
+        result.vertices.assign(triangle.vertices.begin(), triangle.vertices.end());
+        return result;
+    }
+
     // 将三角形的顶点转换为多边形格式（即顶点表）
     std::vector<ClipVertex> polygon(triangle.vertices.begin(), triangle.vertices.end());
     // 三维视锥裁剪：逐面裁剪
     // 先裁 Near：对 M7 的透视矩阵，z_clip + w_clip = 2f/(f-n) * (w_clip - nearZ)。
     // 留下近平面内（含边界）的点后 w_clip >= nearZ > 0，再做其余五个面与除法。
-    const ClipPlane order[] = {ClipPlane::Near, ClipPlane::Far, ClipPlane::Left,
-                               ClipPlane::Right, ClipPlane::Bottom, ClipPlane::Top};
     for (const ClipPlane plane : order)
     {
         polygon = clipAgainst(polygon, plane, result.cutParameters, result.clipped);

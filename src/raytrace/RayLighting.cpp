@@ -54,8 +54,7 @@ bool RayTextures::load(const Scene &scene, std::string *error)
             const Material &material = mesh.materials[materialIndex];
             if (material.opacity < 1.0F)
             {
-                ++translucentSkipped;
-                continue;
+                ++translucentMaterials;
             }
             if (!material.hasDiffuseMap)
             {
@@ -87,6 +86,7 @@ void RayTextures::clear() noexcept
 {
     m_byMesh.clear();
     translucentSkipped = 0;
+    translucentMaterials = 0;
 }
 
 const Texture *RayTextures::find(std::size_t meshIndex, std::size_t materialIndex) const noexcept
@@ -173,6 +173,10 @@ bool sampleRaySurface(const Scene &scene, const Ray &ray, const RayHit &hit,
     }
 
     Vec3 diffuse = material->diffuse;
+    float alpha = std::isfinite(material->opacity)
+                      ? std::clamp(material->opacity, 0.0F, 1.0F)
+                      : 1.0F;
+    float textureAlpha = 1.0F;
     float u = 0.0F;
     float v = 0.0F;
     if (face.vertices[0].hasTexCoord && face.vertices[1].hasTexCoord && face.vertices[2].hasTexCoord)
@@ -189,8 +193,13 @@ bool sampleRaySurface(const Scene &scene, const Ray &ray, const RayHit &hit,
             {
                 const Texel texel = texture->sample(u, v);
                 diffuse = multiply(material->diffuse, Vec3{texel.r, texel.g, texel.b});
+                textureAlpha = std::isfinite(texel.a) ? std::clamp(texel.a, 0.0F, 1.0F) : 1.0F;
             }
         }
+    }
+    if (material->opacity < 1.0F)
+    {
+        alpha *= textureAlpha;
     }
 
     out.valid = true;
@@ -201,10 +210,126 @@ bool sampleRaySurface(const Scene &scene, const Ray &ray, const RayHit &hit,
     out.specular = material->specular;
     out.shininess = material->shininess;
     out.opacity = material->opacity;
+    out.alpha = alpha;
     out.u = u;
     out.v = v;
     return true;
 }
+
+namespace
+{
+    // 从已采样的表面出发计算局部直接光；阴影射线遇到半透明面时按 alpha 累积透射率。
+    float shadowVisibility(const Scene &scene, const RayScene &geometry,
+                           const RayTextures &textures, const Ray &shadowRay,
+                           float maxDistance, RayShadowStats *stats) noexcept
+    {
+        if (stats != nullptr)
+        {
+            ++stats->shadowRays;
+        }
+        float tMin = 0.0F;
+        float transmittance = 1.0F;
+        for (int layer = 0; layer < 16; ++layer)
+        {
+            RayHit blockerHit;
+            if (!geometry.intersect(shadowRay, tMin, maxDistance, blockerHit))
+            {
+                break;
+            }
+            RaySurface blockerSurface;
+            if (!sampleRaySurface(scene, shadowRay, blockerHit, textures, blockerSurface))
+            {
+                transmittance = 0.0F;
+                break;
+            }
+            const float alpha = std::clamp(blockerSurface.alpha, 0.0F, 1.0F);
+            if (alpha >= 0.9999F)
+            {
+                transmittance = 0.0F;
+                break;
+            }
+            transmittance *= (1.0F - alpha);
+            if (transmittance <= 1.0e-4F)
+            {
+                transmittance = 0.0F;
+                break;
+            }
+            const float bias = std::max(kRaySurfaceBias, length(blockerHit.point) * 1.0e-4F);
+            tMin = blockerHit.t + bias;
+        }
+        if (transmittance < 0.9999F && stats != nullptr)
+        {
+            ++stats->shadowBlocked;
+        }
+        return transmittance;
+    }
+
+    Vec3 shadeSurfaceDirect(const Scene &scene, const RayScene &geometry,
+                            const RayTextures &textures, const Ray &ray, const RayHit &hit,
+                            const RaySurface &surface, bool shadowsEnabled,
+                            RayShadowStats *shadowStats) noexcept
+    {
+        Vec3 result = multiply(scene.ambient, surface.diffuse);
+        const Vec3 &N = surface.normal;
+        const Vec3 &V = surface.viewDirection;
+        const bool hasView = dot(V, V) > 0.0F;
+        const float bias = std::max(kRaySurfaceBias, length(hit.point) * 1.0e-4F);
+        const Vec3 shadowOrigin =
+            offsetRayOrigin(hit.point, hit.geometricNormal, ray.direction, bias);
+
+        for (const Light &light : scene.lights)
+        {
+            if (light.intensity <= 0.0F)
+            {
+                continue;
+            }
+            const Vec3 toLight = light.position - surface.worldPosition;
+            const float distance = length(toLight);
+            if (distance <= 1.0e-6F)
+            {
+                continue;
+            }
+            const Vec3 L = toLight * (1.0F / distance);
+            const float ndl = std::max(0.0F, dot(N, L));
+            if (ndl <= 0.0F)
+            {
+                continue;
+            }
+
+            float visibility = 1.0F;
+            if (shadowsEnabled && light.castsShadow)
+            {
+                Ray shadowRay;
+                if (makeRay(shadowOrigin, light.position, shadowRay))
+                {
+                    const float shadowDistance = length(light.position - shadowOrigin);
+                    visibility = shadowVisibility(scene, geometry, textures, shadowRay,
+                                                   shadowDistance, shadowStats);
+                }
+            }
+            if (visibility <= 0.0F)
+            {
+                continue;
+            }
+
+            const Vec3 radiance{light.color.x * light.intensity, light.color.y * light.intensity,
+                                light.color.z * light.intensity};
+            result += multiply(multiply(surface.diffuse, radiance),
+                               Vec3{ndl, ndl, ndl} * visibility);
+
+            if (hasView)
+            {
+                const Vec3 H = normalize(L + V);
+                const float ndh = std::max(0.0F, dot(N, H));
+                const float specularFactor =
+                    std::pow(ndh, std::max(0.0F, surface.shininess)) * visibility;
+                result += multiply(multiply(surface.specular, radiance),
+                                   Vec3{specularFactor, specularFactor, specularFactor});
+            }
+        }
+        return clamp01(result);
+    }
+} // namespace
 
 Vec3 shadeRayDirect(const Scene &scene, const RayScene &geometry, const RayTextures &textures,
                     const Ray &ray, const RayHit &hit, bool shadowsEnabled,
@@ -215,74 +340,70 @@ Vec3 shadeRayDirect(const Scene &scene, const RayScene &geometry, const RayTextu
     {
         return clamp01(scene.background);
     }
+    return shadeSurfaceDirect(scene, geometry, textures, ray, hit, surface, shadowsEnabled,
+                              shadowStats);
+}
 
-    Vec3 result = multiply(scene.ambient, surface.diffuse);
-    const Vec3 &N = surface.normal;
-    const Vec3 &V = surface.viewDirection;
-    const bool hasView = dot(V, V) > 0.0F;
-    const float bias = std::max(kRaySurfaceBias, length(hit.point) * 1.0e-4F);
-    const Vec3 shadowOrigin =
-        offsetRayOrigin(hit.point, hit.geometricNormal, ray.direction, bias);
-
-    for (const Light &light : scene.lights)
+Vec3 traceRayDirectPath(const Scene &scene, const RayScene &geometry, const RayTextures &textures,
+                        const Ray &ray, bool shadowsEnabled, RayShadowStats *shadowStats,
+                        bool *anyHit) noexcept
+{
+    if (anyHit != nullptr)
     {
-        if (light.intensity <= 0.0F)
+        *anyHit = false;
+    }
+    const Vec3 background = clamp01(scene.background);
+    Vec3 accumulated{};
+    float throughput = 1.0F;
+    float tMin = 0.0F;
+    for (int layer = 0; layer < 16; ++layer)
+    {
+        RayHit hit;
+        if (!geometry.intersect(ray, tMin, std::numeric_limits<float>::infinity(), hit))
         {
-            continue;
+            accumulated += background * throughput;
+            break;
         }
-        const Vec3 toLight = light.position - surface.worldPosition;
-        const float distance = length(toLight);
-        if (distance <= 1.0e-6F)
+        if (anyHit != nullptr)
         {
-            continue;
+            *anyHit = true;
         }
-        const Vec3 L = toLight * (1.0F / distance);
-        const float ndl = std::max(0.0F, dot(N, L));
-        if (ndl <= 0.0F)
+        RaySurface surface;
+        if (!sampleRaySurface(scene, ray, hit, textures, surface))
         {
-            continue;
+            accumulated += background * throughput;
+            break;
         }
-
-        float visibility = 1.0F;
-        if (shadowsEnabled && light.castsShadow)
+        RayShadowStats layerShadow;
+        const Vec3 local =
+            shadeSurfaceDirect(scene, geometry, textures, ray, hit, surface, shadowsEnabled,
+                               shadowStats != nullptr ? &layerShadow : nullptr);
+        if (shadowStats != nullptr)
         {
-            Ray shadowRay;
-            if (makeRay(shadowOrigin, light.position, shadowRay))
-            {
-                if (shadowStats != nullptr)
-                {
-                    ++shadowStats->shadowRays;
-                }
-                const float shadowDistance = length(light.position - shadowOrigin);
-                if (geometry.occluded(shadowRay, 0.0F, shadowDistance))
-                {
-                    visibility = 0.0F;
-                    if (shadowStats != nullptr)
-                    {
-                        ++shadowStats->shadowBlocked;
-                    }
-                }
-            }
+            shadowStats->shadowRays += layerShadow.shadowRays;
+            shadowStats->shadowBlocked += layerShadow.shadowBlocked;
         }
-        if (visibility <= 0.0F)
+        const float alpha = std::clamp(surface.alpha, 0.0F, 1.0F);
+        if (alpha >= 0.9999F)
         {
-            continue;
+            accumulated += local * throughput;
+            break;
         }
-
-        const Vec3 radiance{light.color.x * light.intensity, light.color.y * light.intensity,
-                            light.color.z * light.intensity};
-        result += multiply(multiply(surface.diffuse, radiance), Vec3{ndl, ndl, ndl});
-
-        if (hasView)
+        accumulated += local * (throughput * alpha);
+        throughput *= (1.0F - alpha);
+        if (throughput <= 1.0e-4F)
         {
-            const Vec3 H = normalize(L + V);
-            const float ndh = std::max(0.0F, dot(N, H));
-            const float specularFactor = std::pow(ndh, std::max(0.0F, surface.shininess));
-            result += multiply(multiply(surface.specular, radiance),
-                               Vec3{specularFactor, specularFactor, specularFactor});
+            break;
+        }
+        const float bias = std::max(kRaySurfaceBias, length(hit.point) * 1.0e-4F);
+        tMin = hit.t + bias;
+        if (layer == 15)
+        {
+            // 层数上限：把剩余透过率按背景补齐，避免累积能量凭空消失。
+            accumulated += background * throughput;
         }
     }
-    return clamp01(result);
+    return clamp01(accumulated);
 }
 
 bool renderRayDirect(const Scene &scene, const RayScene &geometry, const RayTextures &textures,
@@ -301,7 +422,6 @@ bool renderRayDirect(const Scene &scene, const RayScene &geometry, const RayText
 
     const int width = framebuffer.width();
     const int height = framebuffer.height();
-    const Color32 background = toColor32(scene.background);
     for (int y = 0; y < height; ++y)
     {
         for (int x = 0; x < width; ++x)
@@ -311,20 +431,21 @@ bool renderRayDirect(const Scene &scene, const RayScene &geometry, const RayText
             if (!makeCameraRay(scene.camera, x, y, width, height, ray))
             {
                 ++local.misses;
-                framebuffer.setPixel(x, y, background);
+                framebuffer.setPixel(x, y, toColor32(scene.background));
                 continue;
             }
-            RayHit hit;
-            if (!geometry.intersect(ray, 0.0F, std::numeric_limits<float>::infinity(), hit))
+            RayShadowStats lightStats;
+            bool anyHit = false;
+            const Vec3 color = traceRayDirectPath(scene, geometry, textures, ray, shadowsEnabled,
+                                                  &lightStats, &anyHit);
+            if (anyHit)
+            {
+                ++local.primaryHits;
+            }
+            else
             {
                 ++local.misses;
-                framebuffer.setPixel(x, y, background);
-                continue;
             }
-            ++local.primaryHits;
-            RayShadowStats lightStats;
-            const Vec3 color =
-                shadeRayDirect(scene, geometry, textures, ray, hit, shadowsEnabled, &lightStats);
             local.shadowRays += lightStats.shadowRays;
             local.shadowBlocked += lightStats.shadowBlocked;
             framebuffer.setPixel(x, y, toColor32(color));

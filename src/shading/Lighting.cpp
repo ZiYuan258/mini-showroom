@@ -58,8 +58,7 @@ namespace
             if (binding != nullptr && binding->lightIndex == i && light.castsShadow &&
                 binding->map != nullptr)
             {
-                visibility = shadowVisibility(worldPosition, normal, binding->lightCamera,
-                                              *binding->map, binding->bias);
+                visibility = shadowVisibilityPrepared(worldPosition, normal, *binding);
             }
 
             const Vec3 radiance{light.color.x * light.intensity, light.color.y * light.intensity,

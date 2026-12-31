@@ -62,7 +62,7 @@ bool barycentricCoordinates(const Vec2 &point, const Vec2 &a, const Vec2 &b, con
 }
 
 std::size_t rasterizeTriangle(const ScreenTriangle &triangle, int viewportWidth, int viewportHeight,
-                              const FragmentSink &emitFragment)
+                              const FragmentSink &emitFragment, const float *depthBuffer)
 {
     // 检查视口宽度和高度是否有效，以及是否提供了片元接收器
     if (viewportWidth <= 0 || viewportHeight <= 0 || !emitFragment)
@@ -191,6 +191,17 @@ std::size_t rasterizeTriangle(const ScreenTriangle &triangle, int viewportWidth,
                               static_cast<float>(l2)};
             // 深度
             f.depth = static_cast<float>(l0 * v0.ndc.z + l1 * v1.ndc.z + l2 * v2.ndc.z);
+            // Early-Z：直接读取当前深度缓冲，被遮挡的像素不再做透视校正插值与回调。
+            if (depthBuffer != nullptr)
+            {
+                const std::size_t depthIndex =
+                    static_cast<std::size_t>(y) * static_cast<std::size_t>(viewportWidth) +
+                    static_cast<std::size_t>(x);
+                if (!(f.depth < depthBuffer[depthIndex]))
+                {
+                    continue;
+                }
+            }
             // 以下属性要根据顶点透视插值
             // 世界坐标
             f.worldPosition = {

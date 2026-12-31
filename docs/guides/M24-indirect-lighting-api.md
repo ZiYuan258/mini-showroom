@@ -3,6 +3,8 @@
 > 返回 [接口文档索引](README.md) ｜ 背景与完整推导见教学工作区 `pbl/plan/modules/M24-indirect-lighting.md`
 >
 > **状态：已实现并验收（2026-12-30）。** M24 在 `src/raytrace/` 中新增 `RayIndirect.h/.cpp`，在 M23 直接光结果上追加至多一条镜面反射射线：反射命中只调用 `shadeRayDirect` 着色，不递归。新增离线工具 `ray_indirect_preview` 与 **38 项** `ray_indirect_tests`。二十三套测试合计 **914 项**全过。交付预览在 960×540 下发出 518,400 条主射线与 518,144 条反射射线，全部命中；主命中与一次反弹合计 991,950 条阴影射线、37,324 条被挡。M24 不修改 `showroom` 实时路径，窗口仍是 M21 导航小地图。
+>
+> **最终整合更新（2026-12-31）**：主路径改为先用 `traceRayDirectPath` 穿过至多 16 层半透明表面到首个不透明表面，再在该面按逐通道 `specular` 权重追加至多一条镜面反射；反射射线同样调用 `traceRayDirectPath`（含透明合成与按 alpha 衰减的阴影），不递归二次反弹。`renderRayIndirect` 已接入实时窗口的当前漫游帧快照（320×180 有效区域、直接/间接可切换），离线 `ray_indirect_preview` 改为 `buildGalleryScene` + 完整 `RayScene::build`。上文“不修改实时路径/518,400 主射线统计”是 M24 阶段记录；当前接口与验证见 [final-integration-api.md](final-integration-api.md)。
 
 ## 1. 文件与角色
 

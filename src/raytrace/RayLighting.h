@@ -28,11 +28,15 @@ struct RaySurface
     Vec3 specular{};
     float shininess = 32.0F;
     float opacity = 1.0F;
+    // 参与光线合成的有效不透明度：opacity × 贴图 alpha（仅 opacity < 1 时乘贴图 alpha）。
+    float alpha = 1.0F;
     float u = 0.0F;
     float v = 0.0F;
 };
 
-// 每个网格、每个材质槽位一张基色贴图；空纹理表示没有贴图或透明材质被跳过。
+// 每个网格、每个材质槽位一张贴图（含 RGBA 半透明贴图）；空纹理表示材质没有贴图。
+// translucentMaterials 统计参与光追的 opacity < 1 材质槽位数；
+// translucentSkipped 保留用于兼容旧输出，按当前实现恒为 0。
 class RayTextures
 {
 public:
@@ -42,6 +46,7 @@ public:
     const Texture *find(std::size_t meshIndex, std::size_t materialIndex) const noexcept;
     std::size_t textureCount() const noexcept;
     std::size_t translucentSkipped = 0;
+    std::size_t translucentMaterials = 0;
 
 private:
     std::vector<std::vector<Texture>> m_byMesh;
@@ -71,3 +76,11 @@ struct RayRenderStats
 bool renderRayDirect(const Scene &scene, const RayScene &geometry, const RayTextures &textures,
                      Framebuffer &framebuffer, bool shadowsEnabled = true,
                      RayRenderStats *stats = nullptr) noexcept;
+
+// 沿一条射线做直接光渲染并对半透明面进行 alpha 合成（不发射反射射线）。
+// 表面从近到远累计：alpha × 局部直接光，剩余射线按 (1-alpha) 继续追踪；
+// 命中不透明面或背景时补上剩余透过率。anyHit 表示是否命中过至少一个表面。
+// shadowsEnabled=true 时，阴影射线会遍历真实几何并按挡光面的 alpha 衰减透射率。
+Vec3 traceRayDirectPath(const Scene &scene, const RayScene &geometry, const RayTextures &textures,
+                        const Ray &ray, bool shadowsEnabled = true,
+                        RayShadowStats *shadowStats = nullptr, bool *anyHit = nullptr) noexcept;

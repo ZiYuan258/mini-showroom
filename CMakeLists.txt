@@ -17,10 +17,12 @@ add_library(showroom_core STATIC
     src/core/draw/Draw2D.cpp
     src/geometry/Mesh.cpp
     src/scene/Scene.cpp
+    src/app/GalleryScene.cpp
     src/render/Transform.cpp
     src/render/Clip.cpp
     src/render/Backface.cpp
     src/render/Raster.cpp
+    src/render/SoftwareRenderer.cpp
     src/shading/Lighting.cpp
     src/shadow/LightDepthMap.cpp
     src/shadow/Shadow.cpp
@@ -174,6 +176,10 @@ add_executable(ray_indirect_preview tests/ray/ray_indirect_preview.cpp)
 target_link_libraries(ray_indirect_preview PRIVATE showroom_core)
 target_compile_definitions(ray_indirect_preview PRIVATE SHOWROOM_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets")
 
+add_executable(final_smoke_tests tests/final/final_smoke.cpp)
+target_link_libraries(final_smoke_tests PRIVATE showroom_core)
+target_compile_definitions(final_smoke_tests PRIVATE SHOWROOM_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets")
+
 if(MSVC)
     target_compile_options(showroom_core PRIVATE /W4 /utf-8)
     target_compile_options(showroom PRIVATE /W4 /utf-8)
@@ -203,6 +209,7 @@ if(MSVC)
     target_compile_options(ray_direct_preview PRIVATE /W4 /utf-8)
     target_compile_options(ray_indirect_tests PRIVATE /W4 /utf-8)
     target_compile_options(ray_indirect_preview PRIVATE /W4 /utf-8)
+    target_compile_options(final_smoke_tests PRIVATE /W4 /utf-8)
 else()
     target_compile_options(showroom_core PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(showroom PRIVATE -Wall -Wextra -Wpedantic)
@@ -232,4 +239,5 @@ else()
     target_compile_options(ray_direct_preview PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(ray_indirect_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(ray_indirect_preview PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(final_smoke_tests PRIVATE -Wall -Wextra -Wpedantic)
 endif()

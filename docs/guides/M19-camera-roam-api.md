@@ -1,5 +1,7 @@
 # M19 接口使用说明：相机漫游与键盘观察
 
+> **最终整合补充（2026-12-31）**：`RoamInput` 在原移动/转向与 M20 路线脉冲之外追加 `cycleAdjustTarget`（F）、`shadingToggle`（G）、`shadowToggle`（H）、`depthViewToggle`（V）、`rayViewToggle`（P）、`indirectToggle`（I）、`plinthDensityDown/Up`（Z/X）；`Viewport` 按下时置脉冲并在回调后统一清零。主程序用它们驱动调整目标、着色/阴影/深度图/光追与展台密度；`R` 在调整主灯/挡光板时恢复对象初始位置。最终状态机见 [final-integration-api.md](final-integration-api.md)。
+
 > 返回 [接口文档索引](README.md) ｜ 背景与实现笔记见教学工作区 `pbl/plan/modules/M19-camera-roam.md`
 >
 > **状态：已实现并验收（2026-12-30）。** 本层在 `src/scene/CameraController.h/.cpp` 中把相机姿态归纳为 `CameraPose{eye, yaw, pitch}`，提供纯 CPU 的平移、转向、俯仰、复位与包围盒限制；`src/app/Viewport.cpp` 新增带 `FrameCallback` 的 `run` 重载，用约 16 ms 定时器轮询按键状态并只在姿态变化时重绘；`src/main.cpp` 复用 M18 场景，只为相机增加 WASD/QE/方向键/R/Esc 控制。新增 `tests/camera/` 的 33 项测试；`camera_tests` **33 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0），十八套测试合计 **610 项**全过。当前窗口标题为 `Mini 3D Showroom - M19 - Camera Roam`。
@@ -105,6 +107,21 @@ struct RoamInput
     bool lookUp = false;
     bool lookDown = false;
     bool reset = false;
+
+    bool tourToggle = false;        // T：手动/路线切换（脉冲）
+    bool tourPause = false;         // Space：路线暂停/继续（脉冲）
+    bool tourNext = false;          // N：下一站并暂停（脉冲）
+    bool tourPrevious = false;      // B：上一站并暂停（脉冲）
+    int stopSlot = -1;              // 1–8：指定停靠点（脉冲，-1 表示无）
+    bool mapToggle = false;         // M：小地图显隐（脉冲）
+    bool cycleAdjustTarget = false; // F：Camera → Key Light → Baffle
+    bool shadingToggle = false;     // G：Flat → Gouraud → Phong
+    bool shadowToggle = false;      // H：阴影开关
+    bool depthViewToggle = false;   // V：主灯深度图视图
+    bool rayViewToggle = false;     // P：当前帧 CPU 光追视图
+    bool indirectToggle = false;    // I：光追内直接/间接切换
+    bool plinthDensityUp = false;   // X：展台采样密度升档
+    bool plinthDensityDown = false; // Z：展台采样密度降档
 };
 ```
 

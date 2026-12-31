@@ -16,6 +16,8 @@ namespace
 {
     constexpr int kScreenMargin = 12;
     constexpr int kPlotMargin = 18;
+    constexpr int kReferenceWidth = 960;
+    constexpr int kReferenceHeight = 540;
     constexpr int kEllipseSamples = 48;
     constexpr float kTwoPi = 6.28318530717958647692F;
     constexpr float kFieldOfView = 77.0F * 3.14159265358979323846F / 180.0F;
@@ -60,20 +62,28 @@ namespace
 
 MinimapLayout makeGalleryMinimapLayout(int framebufferWidth, int framebufferHeight) noexcept
 {
-    if (framebufferWidth <= 0 || framebufferHeight <= 0)
+    if (framebufferWidth <= 0 || framebufferHeight <= 0 ||
+        std::min(framebufferWidth, framebufferHeight) <= 2 * kScreenMargin)
     {
         return MinimapLayout{};
     }
-    const int available = std::min(framebufferWidth, framebufferHeight) - 2 * kScreenMargin;
-    const int size = std::min(kMinimapPanelSize, available);
+    const float uiScale =
+        std::min(static_cast<float>(framebufferWidth) / static_cast<float>(kReferenceWidth),
+                 static_cast<float>(framebufferHeight) / static_cast<float>(kReferenceHeight));
+    const int screenMargin = std::max(1, static_cast<int>(std::lround(kScreenMargin * uiScale)));
+    const int available = std::min(framebufferWidth, framebufferHeight) - 2 * screenMargin;
+    const int size = std::min(
+        static_cast<int>(std::lround(kMinimapPanelSize * uiScale)), available);
     if (size <= 0)
     {
         return MinimapLayout{};
     }
 
     MinimapLayout layout;
-    layout.panel = PixelRect{framebufferWidth - kScreenMargin - size, kScreenMargin, size, size};
-    const int margin = std::max(2, size * kPlotMargin / kMinimapPanelSize);
+    layout.uiScale = uiScale;
+    layout.panel = PixelRect{framebufferWidth - screenMargin - size, screenMargin, size, size};
+    const int margin =
+        std::max(2, static_cast<int>(std::lround(kPlotMargin * uiScale)));
     const int plotSize = size - 2 * margin;
     if (plotSize <= 1)
     {
@@ -88,39 +98,45 @@ MinimapLayout makeGalleryMinimapLayout(int framebufferWidth, int framebufferHeig
 }
 
 void drawGalleryMinimap(Framebuffer &framebuffer, const CameraPose &camera, bool tourActive,
-                        std::size_t activeStop)
+                        std::size_t activeStop, Vec2 baffleCenter)
 {
     const MinimapLayout layout = makeGalleryMinimapLayout(framebuffer.width(), framebuffer.height());
     if (!layout.valid())
     {
         return;
     }
+    const auto scaledPixels = [&](float designPixels) {
+        return std::max(1, static_cast<int>(std::lround(designPixels * layout.uiScale)));
+    };
 
     Canvas2D canvas(framebuffer, layout.panel);
     canvas.fillRect(layout.panel, kPanelBackground);
-    canvas.drawRect(layout.panel, kPanelBorder, 2);
+    canvas.drawRect(layout.panel, kPanelBorder, scaledPixels(2.0F));
     canvas.fillRect(layout.plot, kPlotBackground);
-    canvas.drawRect(layout.plot, kPlotBorder, 1);
+    canvas.drawRect(layout.plot, kPlotBorder, scaledPixels(1.0F));
 
     const RoomSpec room;
     const std::vector<Vec2> roomPolygon =
         mapRectangle(layout, -0.5F * room.width, -0.5F * room.depth,
                      0.5F * room.width, 0.5F * room.depth);
-    canvas.drawPolyline(roomPolygon, true, kPlotBorder, 1);
+    canvas.drawPolyline(roomPolygon, true, kPlotBorder, scaledPixels(1.0F));
 
     // 北向标记：小三角指向画面上方（世界 -Z）。
     const float northX = layout.centerX;
+    const float northTip = static_cast<float>(layout.plot.y) - 11.0F * layout.uiScale;
+    const float northBase = static_cast<float>(layout.plot.y) - 3.0F * layout.uiScale;
+    const float northHalfWidth = 4.0F * layout.uiScale;
     const std::vector<Vec2> northArrow = {
-        Vec2{northX, static_cast<float>(layout.plot.y - 11)},
-        Vec2{northX - 4.0F, static_cast<float>(layout.plot.y - 3)},
-        Vec2{northX + 4.0F, static_cast<float>(layout.plot.y - 3)},
+        Vec2{northX, northTip},
+        Vec2{northX - northHalfWidth, northBase},
+        Vec2{northX + northHalfWidth, northBase},
     };
     canvas.fillPolygon(northArrow, kNorth);
 
     const EllipsePlinthSpec plinth;
     const std::vector<Vec2> plinthPolygon = mapEllipse(layout, plinth.radiusX, plinth.radiusZ);
     canvas.fillPolygon(plinthPolygon, kPlintFill);
-    canvas.drawPolyline(plinthPolygon, true, kPlintEdge, 1);
+    canvas.drawPolyline(plinthPolygon, true, kPlintEdge, scaledPixels(1.0F));
 
     const CornerStandSpec stand;
     for (const Vec3 &center : galleryCornerStandCenters())
@@ -131,14 +147,16 @@ void drawGalleryMinimap(Framebuffer &framebuffer, const CameraPose &camera, bool
             mapRectangle(layout, center.x - halfWidth, center.z - halfDepth,
                          center.x + halfWidth, center.z + halfDepth);
         canvas.fillPolygon(square, kStandFill);
-        canvas.drawPolyline(square, true, kStandEdge, 1);
+        canvas.drawPolyline(square, true, kStandEdge, scaledPixels(1.0F));
     }
 
-    // 挡光板与 main.cpp 的摆放一致：位于 (4.85, -0.20)，绕 Y 转 90°，宽边沿 Z。
+    // 挡光板绕 Y 转 90°，宽边沿 Z；位置随可移动挡光板的实时状态更新。
     const BaffleSpec baffleSpec;
-    const Vec2 baffleMin = layout.worldToMap(4.85F, -0.20F - 0.5F * baffleSpec.width);
-    const Vec2 baffleMax = layout.worldToMap(4.85F, -0.20F + 0.5F * baffleSpec.width);
-    canvas.drawLine(baffleMin, baffleMax, kBaffle, 3);
+    const Vec2 baffleMin =
+        layout.worldToMap(baffleCenter.x, baffleCenter.y - 0.5F * baffleSpec.width);
+    const Vec2 baffleMax =
+        layout.worldToMap(baffleCenter.x, baffleCenter.y + 0.5F * baffleSpec.width);
+    canvas.drawLine(baffleMin, baffleMax, kBaffle, scaledPixels(3.0F));
 
     const TourRoute &route = galleryTourRoute();
     std::vector<Vec2> routePoints;
@@ -155,7 +173,7 @@ void drawGalleryMinimap(Framebuffer &framebuffer, const CameraPose &camera, bool
     }
     if (routePoints.size() >= 2U)
     {
-        canvas.drawPolyline(routePoints, true, kRoute, 1);
+        canvas.drawPolyline(routePoints, true, kRoute, scaledPixels(1.0F));
     }
 
     for (std::size_t i = 0; i < route.stopCount(); ++i)
@@ -164,10 +182,11 @@ void drawGalleryMinimap(Framebuffer &framebuffer, const CameraPose &camera, bool
         const int x = static_cast<int>(std::lround(point.x));
         const int y = static_cast<int>(std::lround(point.y));
         const bool active = tourActive && i == activeStop;
-        canvas.drawCircle(x, y, active ? 6 : 3, active ? kActiveStop : kStop, true);
+        canvas.drawCircle(x, y, active ? scaledPixels(6.0F) : scaledPixels(3.0F),
+                          active ? kActiveStop : kStop, true);
         if (active)
         {
-            canvas.drawCircle(x, y, 7, kActiveStop, false, 2);
+            canvas.drawCircle(x, y, scaledPixels(7.0F), kActiveStop, false, scaledPixels(2.0F));
         }
     }
 
@@ -182,7 +201,8 @@ void drawGalleryMinimap(Framebuffer &framebuffer, const CameraPose &camera, bool
     const float halfFieldOfView = 0.5F * kFieldOfView;
     const Vec3 leftRay = CameraController::forwardFromAngles(camera.yaw - halfFieldOfView, 0.0F);
     const Vec3 rightRay = CameraController::forwardFromAngles(camera.yaw + halfFieldOfView, 0.0F);
-    const float wedgeLength = std::min(28.0F, 0.25F * static_cast<float>(layout.plot.width));
+    const float wedgeLength =
+        std::min(28.0F * layout.uiScale, 0.25F * static_cast<float>(layout.plot.width));
     const std::vector<Vec2> wedge = {
         cameraPoint,
         Vec2{cameraPoint.x + leftRay.x * wedgeLength, cameraPoint.y + leftRay.z * wedgeLength},
@@ -193,15 +213,18 @@ void drawGalleryMinimap(Framebuffer &framebuffer, const CameraPose &camera, bool
     const Vec3 forward = CameraController::forwardFromAngles(camera.yaw, 0.0F);
     const Vec2 screenForward{forward.x, forward.z};
     const Vec2 screenRight{-screenForward.y, screenForward.x};
-    const Vec2 tip{cameraPoint.x + screenForward.x * 10.0F,
-                   cameraPoint.y + screenForward.y * 10.0F};
-    const Vec2 base{cameraPoint.x - screenForward.x * 4.0F,
-                    cameraPoint.y - screenForward.y * 4.0F};
+    const float arrowTip = 10.0F * layout.uiScale;
+    const float arrowBase = 4.0F * layout.uiScale;
+    const float arrowHalfWidth = 3.5F * layout.uiScale;
+    const Vec2 tip{cameraPoint.x + screenForward.x * arrowTip,
+                   cameraPoint.y + screenForward.y * arrowTip};
+    const Vec2 base{cameraPoint.x - screenForward.x * arrowBase,
+                    cameraPoint.y - screenForward.y * arrowBase};
     const std::vector<Vec2> arrow = {
         tip,
-        Vec2{base.x + screenRight.x * 3.5F, base.y + screenRight.y * 3.5F},
-        Vec2{base.x - screenRight.x * 3.5F, base.y - screenRight.y * 3.5F},
+        Vec2{base.x + screenRight.x * arrowHalfWidth, base.y + screenRight.y * arrowHalfWidth},
+        Vec2{base.x - screenRight.x * arrowHalfWidth, base.y - screenRight.y * arrowHalfWidth},
     };
     canvas.fillPolygon(arrow, kCamera);
-    canvas.drawPolyline(arrow, true, kCameraEdge, 1);
+    canvas.drawPolyline(arrow, true, kCameraEdge, scaledPixels(1.0F));
 }

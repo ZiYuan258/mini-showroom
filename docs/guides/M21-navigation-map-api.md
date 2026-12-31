@@ -1,5 +1,7 @@
 # M21 接口使用说明：二维导航小地图与 CPU 二维绘制
 
+> **最终整合补充（2026-12-31）**：布局与图元按 `uiScale = min(width/960, height/540)` 等比缩放；`MinimapLayout` 新增 `uiScale`，面板/绘图区/线宽/点半径均随帧缓冲缩放，保证 480×270 交互帧放大到 960×540 窗口后屏幕占比一致（修复小地图放大遮挡右半屏）。`drawGalleryMinimap` 新增可选 `baffleCenter`（XZ 平面，默认初始位置），紫色挡光板标记随移动更新；旧四参调用保持兼容。最终接线见 [final-integration-api.md](final-integration-api.md)。
+
 > 返回 [接口文档索引](README.md) ｜ 背景与算法推导见教学工作区 `pbl/plan/modules/M21-navigation-map.md`
 >
 > **状态：已实现并验收（2026-12-30）。** M21 在 `src/core/draw/` 中用 CPU 实现矩形/线段裁剪、alpha 合成、直线、圆、多边形填充与折线绘制，再由 `src/nav/Minimap.*` 把 M18 展厅的平面布局、M20 的 8 站路线与 M20/M19 的当前相机姿态画到颜色缓冲右上角。小地图只写颜色、不读写深度缓冲，不调用 OpenGL 二维绘图函数。`RoamInput` 增加 `mapToggle`，`Viewport` 采集 `M` 键脉冲，`main.cpp` 在三维场景之后叠加/隐藏小地图。新增 `tests/minimap/` 的 59 项测试；`minimap_tests` **59 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0），二十套测试合计 **726 项**全过。当前窗口标题为 `Mini 3D Showroom - M21 - Navigation Map`。
@@ -167,6 +169,7 @@ struct MinimapLayout
     float centerX = 0.0F;
     float centerY = 0.0F;
     float scale = 0.0F;
+    float uiScale = 1.0F; // 相对 960×540 基准帧缓冲的 UI 缩放系数
 
     bool valid() const noexcept;
     Vec2 worldToMap(float worldX, float worldZ) const noexcept;
@@ -175,16 +178,17 @@ struct MinimapLayout
 MinimapLayout makeGalleryMinimapLayout(int framebufferWidth, int framebufferHeight) noexcept;
 ```
 
-- 面板固定在帧缓冲右上角，距两条屏幕边各 12 像素；默认边长 236，若窗口较小取 `min(236, min(width,height)-24)`。非正尺寸或可用区域无法容纳有效绘图区时返回无效布局（`valid()==false`）；`plotSize<=1` 也无效。
-- 面板内边距按默认比例取 `max(2, size*18/236)`，画图区是居中内嵌的正方形。`plot.x/y` 是绘图区左上像素；`centerX/centerY` 是绘图区半像素中心；`scale = (plot.width-1)/12`，X/Z 共用同一比例，故 12 m 展厅正好铺满像素角点。
+- `uiScale = min(width/960, height/540)`；边距为 `max(1, round(12*uiScale))`，面板边长为 `min(round(236*uiScale), min(width,height)-2*边距)` 并固定在右上角。`uiScale=1` 时仍是 236×236、边距 12；480×270 时为 118×118、边距 6、面板左上 `(356,6)`、绘图区 `(365,15,100,100)`，屏幕占比与 960×540 一致。非正尺寸或可用区域无法容纳有效绘图区时返回无效布局（`valid()==false`）；`plotSize<=1` 也无效。
+- 面板内边距、线宽与点半径都按 `uiScale` 缩放并至少为 1 像素；画图区是居中内嵌的正方形。`plot.x/y` 是绘图区左上像素；`centerX/centerY` 是绘图区半像素中心；`scale = (plot.width-1)/12`，X/Z 共用同一比例，故 12 m 展厅正好铺满像素角点。
 - `worldToMap(worldX,worldZ)` 只做 `center + {worldX*scale, worldZ*scale}`：`+X` 向右、`+Z` 向下；世界地面平面 `x∈[-6,6], z∈[-6,6]` 映射到 `plot` 的包含端点。
-- 典型值：960×540 时 `panel=(712,12,236,236)`、`plot=(730,30,200,200)`、`center=(829.5,129.5)`、`scale=199/12` 像素/米；320×180 时 `panel=(152,12,156,156)`、`plot=(163,23,134,134)`、`scale=133/12`。
+- 典型值：960×540 时 `panel=(712,12,236,236)`、`plot=(730,30,200,200)`、`center=(829.5,129.5)`、`scale=199/12` 像素/米；480×270 时 `panel=(356,6,118,118)`、`plot=(365,15,100,100)`、`scale=99/12`。
 
 ### 3.5 展厅导航图 `drawGalleryMinimap`
 
 ```cpp
 void drawGalleryMinimap(Framebuffer &framebuffer, const CameraPose &camera, bool tourActive,
-                        std::size_t activeStop);
+                        std::size_t activeStop,
+                        Vec2 baffleCenter = Vec2{4.85F, -0.20F});
 ```
 
 调用顺序与固定数据来源：
@@ -242,7 +246,8 @@ M21: minimap exit visible=1, frames rendered 5
   - `M19: WASD move, Q/E down/up, arrows look, R reset, Esc exit`
   - `M20: 8 stops, 8 cubic bezier segments, dwell 1.5 s, segment 5.0 s`
   - `M20: T tour/manual, Space pause, N/B or 1-8 jump stop, R stop 1, Esc exit`
-  - `M21: minimap 236x236, 8 stops, 16 samples/segment, CPU line/circle/fill/clip`
+- `M21: minimap 236x236, 8 stops, 16 samples/segment, CPU line/circle/fill/clip`
+- `final_smoke_tests`: 480×270 与 960×540 的 `uiScale`、面板占帧比例一致；`baffleCenter` 改变时紫色标记按比例移动且面板外像素不变。
   - `M21: M toggles minimap (default on), Esc exit`
   - `M19: scene 65306 triangles, 632225 shaded fragments, 1048576 shadow pixels written`
 - 实际窗口交互（向窗口投递 `WM_KEYDOWN/WM_KEYUP`，不是物理键盘）：首帧右上角显示深蓝面板、暖棕椭圆展台、四个方座、紫色挡板、青色闭合路线、8 个暖黄停靠点、北向三角与入口绿色相机箭头/黄色视野扇；按 `M` 后小地图消失、露出完整三维画面，再按 `M` 恢复。进入路线 `T`、按 `8` 停到大象机位后，相机 Green Arrow/视野扇移到地图左下，西南角 stop 8 变为更大金色高亮；该实际窗口截图保存为 `docs/images/m21-navigation-map.png`。退出摘要为：

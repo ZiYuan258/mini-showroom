@@ -115,8 +115,11 @@ bool barycentricCoordinates(const Vec2 &point, const Vec2 &a, const Vec2 &b, con
 
 ```cpp
 std::size_t rasterizeTriangle(const ScreenTriangle &triangle, int viewportWidth, int viewportHeight,
-                              const FragmentSink &emitFragment);
+                              const FragmentSink &emitFragment,
+                              const float *depthBuffer = nullptr);
 ```
+
+最终整合新增可选的只读 `depthBuffer`（长度必须为 `viewportWidth * viewportHeight` 的 NDC 深度缓冲，小=近）。非空时，通过覆盖测试的像素先比较 `Fragment::depth < *depthBuffer`；失败像素不计算透视校正属性、不构造/回调 `Fragment`。回调仍负责最终 `depthTestAndWrite` 写入；默认 `nullptr` 保持原行为。实现见 `src/render/Raster.cpp`，测试见 `tests/raster/` 与 `tests/final/final_smoke.cpp`。
 
 返回实际回调的片元个数；以下情况返回 `0`，且不调用回调：
 
@@ -133,7 +136,7 @@ std::size_t rasterizeTriangle(const ScreenTriangle &triangle, int viewportWidth,
 2. 对包围盒内每个像素中心 `(x + 0.5, y + 0.5)` 计算三条边函数。`area > 0` 时要求三个边函数都 `>= 0`；`area < 0` 时要求都 `<= 0`。因此**正面和反面绕序都能覆盖同一组像素**。
 3. 位于边上的像素用左上规则去重：对每条边，按屏幕 `y` 向下约定：
    `area * dy < 0 || (dy == 0 && area * dx > 0)` 时该边视为左上边，保留边界像素；否则丢掉。
-4. 通过覆盖测试后计算屏幕权重 `λ0/λ1/λ2 = e0/area, e1/area, e2/area`。
+4. 通过覆盖测试后，若传入非空 `depthBuffer`，先比较线性深度 `depth < depthBuffer[y*width+x]`；失败像素直接跳过。随后计算屏幕权重 `λ0/λ1/λ2 = e0/area, e1/area, e2/area`。
 5. 透视校正权重为
    `c_i = (λ_i / w_i) / (λ0/w0 + λ1/w1 + λ2/w2)`；
    `w_i` 取对应 `attributes[i].clip.w`。若分母不是正有限值，跳过该像素。
@@ -148,7 +151,7 @@ std::size_t rasterizeTriangle(const ScreenTriangle &triangle, int viewportWidth,
 - **像素坐标以左上角为原点**，`x` 向右、`y` 向下；`Fragment::x/y` 是整数像素索引，实际采样点始终在中心加 `0.5`。不要拿 `x/y` 直接当几何坐标。
 - **本层不做视景体裁剪**。传入的 `ScreenTriangle` 应已经由 M8 裁到六个半空间内；视口外或极大的三角形会先被包围盒夹到视口，但仍可能产生很宽的循环，调用者应先用 M8 裁剪。
 - **本层不做背面剔除**。正反绕序都会覆盖同一组像素；默认的背面筛选由 M9 的 `cullTriangles` 完成。
-- **本层不写颜色缓冲，也不读/写深度缓冲**。`Fragment::depth` 只是插值结果；是否通过 Z-Buffer、是否写颜色，由调用者决定。
+- **本层不写颜色缓冲，也不写深度缓冲**。默认不读深度；传入非空 `depthBuffer` 时只做 Early-Z 只读比较，最终写入仍由回调中的 `Framebuffer::depthTestAndWrite` 完成。
 - **`barycentrics` 与透视校正权重不是同一组数**。屏幕 `λ` 用于深度和在屏幕上定位；属性插值必须用 `c`。把 `λ` 直接乘世界位置，会在透视投影下产生弯曲/错误的纹理。
 - **法向不归一化**。如果光照需要单位法向，在 M13 光照层归一化；本层只负责插值。
 - **可选属性必须三个顶点一致**。只要一个顶点没有 UV，整个片元的 `hasTexCoord` 就是 `false`，UV 为零；不要用“部分顶点有”来猜。

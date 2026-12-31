@@ -65,6 +65,38 @@ namespace
             if (down)
                 input.mapToggle = true;
             break;
+        case 'f':
+            if (down)
+                input.cycleAdjustTarget = true;
+            break;
+        case 'g':
+            if (down)
+                input.shadingToggle = true;
+            break;
+        case 'h':
+            if (down)
+                input.shadowToggle = true;
+            break;
+        case 'v':
+            if (down)
+                input.depthViewToggle = true;
+            break;
+        case 'p':
+            if (down)
+                input.rayViewToggle = true;
+            break;
+        case 'i':
+            if (down)
+                input.indirectToggle = true;
+            break;
+        case 'x':
+            if (down)
+                input.plinthDensityUp = true;
+            break;
+        case 'z':
+            if (down)
+                input.plinthDensityDown = true;
+            break;
         case '1':
         case '2':
         case '3':
@@ -89,6 +121,14 @@ namespace
         input.tourPrevious = false;
         input.stopSlot = -1;
         input.mapToggle = false;
+        input.cycleAdjustTarget = false;
+        input.shadingToggle = false;
+        input.shadowToggle = false;
+        input.depthViewToggle = false;
+        input.rayViewToggle = false;
+        input.indirectToggle = false;
+        input.plinthDensityUp = false;
+        input.plinthDensityDown = false;
     }
 } // namespace
 
@@ -128,6 +168,11 @@ Viewport::Viewport(int width, int height, const std::string &title)
     glutSpecialFunc(&Viewport::specialDown);
     glutSpecialUpFunc(&Viewport::specialUp);
     glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
+}
+
+void Viewport::setTitle(const std::string &title)
+{
+    glutSetWindowTitle(title.c_str());
 }
 
 void Viewport::keyDown(unsigned char key, int /*x*/, int /*y*/)

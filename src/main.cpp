@@ -1,393 +1,556 @@
+#include "app/GalleryScene.h"
 #include "app/Viewport.h"
 #include "core/framebuffer/Framebuffer.h"
-#include "core/image/Image.h"
-#include "core/image/Texture.h"
-#include "core/math/Mat4.h"
-#include "geometry/EllipsePlinth.h"
-#include "geometry/ExhibitLayout.h"
-#include "geometry/Mesh.h"
-#include "geometry/Room.h"
-#include "geometry/StageProps.h"
 #include "nav/Minimap.h"
 #include "nav/TourPlayer.h"
 #include "nav/TourRoute.h"
-#include "render/Backface.h"
-#include "render/Clip.h"
-#include "render/Raster.h"
+#include "raytrace/RayIndirect.h"
+#include "raytrace/RayLighting.h"
+#include "raytrace/RayScene.h"
+#include "render/SoftwareRenderer.h"
 #include "scene/CameraController.h"
 #include "scene/Scene.h"
 #include "shadow/LightDepthMap.h"
-#include "shadow/Shadow.h"
-#include "shading/Lighting.h"
 
 #include <algorithm>
-#include <array>
+#include <chrono>
 #include <cmath>
-#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <utility>
-#include <vector>
 
 namespace
 {
-    constexpr float kPi = 3.14159265358979323846F;
     constexpr int kWidth = 960;
     constexpr int kHeight = 540;
+    // 漫游连续移动时先按低分辨率渲染以保证操作反馈，停稳后在下一拍自动细化到 960×540。
+    constexpr int kInteractiveWidth = 480;
+    constexpr int kInteractiveHeight = 270;
     constexpr int kShadowSize = 1024;
+    // 任务书给出的 CPU 光追对照分辨率约 320×240。实时相机投影是 16:9，
+    // 为不改变相机位置/投影参数，光追有效画面保持 320×180 并居中放进
+    // 320×240 快照，上下各留 30 行黑边；不拉伸、不改写 aspect。
+    constexpr int kRayWidth = 320;
+    constexpr int kRayHeight = 240;
+    constexpr int kRayActiveWidth = 320;
+    constexpr int kRayActiveHeight = 180;
+    constexpr int kRayLetterboxRows = (kRayHeight - kRayActiveHeight) / 2;
 
-    Color32 toColor32(const Vec3 &c)
+    Color32 toColor32(const Vec3 &color) noexcept
     {
-        const auto channel = [](float v)
-        {
-            return static_cast<std::uint8_t>(
-                std::lround(std::clamp(v, 0.0F, 1.0F) * 255.0F));
+        auto channel = [](float value) {
+            const float clamped = std::clamp(value, 0.0F, 1.0F);
+            return static_cast<std::uint8_t>(clamped * 255.0F + 0.5F);
         };
-        return {channel(c.x), channel(c.y), channel(c.z), 255};
+        return Color32{channel(color.x), channel(color.y), channel(color.z), 255};
     }
 
-    std::string assetPath(const char *relative)
+    enum class AdjustTarget
     {
-        return std::string(SHOWROOM_ASSET_DIR) + "/" + relative;
-    }
-
-    // 每件网格每个材质槽一张纹理；没有 map_Kd 的槽保持空 Texture。
-    struct SceneTextures
-    {
-        std::vector<std::vector<Texture>> byMesh;
-        std::size_t translucentSkipped = 0;
+        Camera,
+        Light,
+        Baffle
     };
 
-    bool loadSceneTextures(const Scene &scene, SceneTextures &textures, std::string &error)
+    const char *adjustTargetName(AdjustTarget target) noexcept
     {
-        textures.byMesh.resize(scene.meshes.size());
-        for (std::size_t meshIndex = 0; meshIndex < scene.meshes.size(); ++meshIndex)
+        switch (target)
         {
-            const Mesh &mesh = scene.meshes[meshIndex];
-            std::vector<Texture> &slots = textures.byMesh[meshIndex];
-            slots.resize(mesh.materials.size());
-            for (std::size_t materialIndex = 0; materialIndex < mesh.materials.size();
-                 ++materialIndex)
-            {
-                const Material &material = mesh.materials[materialIndex];
-                if (material.opacity < 1.0F)
-                {
-                    ++textures.translucentSkipped;
-                    continue;
-                }
-                if (!material.hasDiffuseMap)
-                {
-                    continue;
-                }
-                std::string loadError;
-                Image image = Image::load(material.diffuseMapPath, &loadError);
-                if (image.empty())
-                {
-                    error = "cannot load texture " + material.diffuseMapPath + ": " + loadError;
-                    return false;
-                }
-                slots[materialIndex] = Texture(std::move(image));
-            }
+        case AdjustTarget::Camera:
+            return "Camera";
+        case AdjustTarget::Light:
+            return "Key Light";
+        case AdjustTarget::Baffle:
+            return "Baffle";
         }
-        return true;
+        return "Camera";
     }
 
-    std::size_t materialSlotForFace(const Mesh &mesh, const Face &face)
+    AdjustTarget nextAdjustTarget(AdjustTarget target) noexcept
     {
-        if (face.materialIndex >= 0 &&
-            static_cast<std::size_t>(face.materialIndex) < mesh.materials.size())
+        switch (target)
         {
-            return static_cast<std::size_t>(face.materialIndex);
+        case AdjustTarget::Camera:
+            return AdjustTarget::Light;
+        case AdjustTarget::Light:
+            return AdjustTarget::Baffle;
+        case AdjustTarget::Baffle:
+            return AdjustTarget::Camera;
         }
-        return 0;
+        return AdjustTarget::Camera;
     }
 
-    std::size_t drawScene(Framebuffer &framebuffer, const Scene &scene,
-                          const LightDepthMap &shadowMap, const Camera &lightCamera,
-                          const SceneTextures &textures, bool shadowsEnabled)
+    ShadingMode nextShadingMode(ShadingMode mode) noexcept
     {
-        ShadowBinding binding;
-        binding.lightIndex = 0;
-        binding.lightCamera = lightCamera;
-        binding.map = &shadowMap;
-        binding.bias = ShadowBias{0.05F, 0.10F};
-
-        const Mat4 viewProjection = scene.camera.projectionMatrix() * scene.camera.viewMatrix();
-        std::size_t shadedFragments = 0;
-        for (const MeshInstance &instance : scene.instances)
+        switch (mode)
         {
-            if (!instance.visible)
+        case ShadingMode::Flat:
+            return ShadingMode::Gouraud;
+        case ShadingMode::Gouraud:
+            return ShadingMode::Phong;
+        case ShadingMode::Phong:
+            return ShadingMode::Flat;
+        }
+        return ShadingMode::Phong;
+    }
+
+    std::size_t countShadowPixels(const LightDepthMap &map) noexcept
+    {
+        std::size_t count = 0;
+        for (int y = 0; y < map.height(); ++y)
+        {
+            for (int x = 0; x < map.width(); ++x)
             {
-                continue;
-            }
-            const Mesh *mesh = scene.mesh(instance.meshIndex);
-            if (mesh == nullptr)
-            {
-                continue;
-            }
-            const Mat4 mvp = viewProjection * instance.transform;
-            for (const Face &face : mesh->faces)
-            {
-                const std::size_t materialIndex = materialSlotForFace(*mesh, face);
-                const Material &material = mesh->materials[materialIndex];
-                if (material.opacity < 1.0F)
-                {
-                    continue;
-                }
-                const Texture *texture = nullptr;
-                if (instance.meshIndex < textures.byMesh.size())
-                {
-                    const std::vector<Texture> &slots = textures.byMesh[instance.meshIndex];
-                    if (materialIndex < slots.size() && slots[materialIndex].valid())
-                    {
-                        texture = &slots[materialIndex];
-                    }
-                }
-                ClipTriangle triangle;
-                for (int i = 0; i < 3; ++i)
-                {
-                    const Vertex &source = face.vertices[i];
-                    ClipVertex &target = triangle.vertices[i];
-                    target.clip = transform(mvp, Vec4{source.position.x, source.position.y,
-                                                      source.position.z, 1.0F});
-                    const Vec4 world = transformPoint(instance.transform, source.position);
-                    target.worldPosition = {world.x, world.y, world.z};
-                    target.color = {1.0F, 1.0F, 1.0F};
-                    target.normal = transformDirection(instance.transform, source.normal);
-                    target.hasNormal = source.hasNormal;
-                    target.texCoord = source.texCoord;
-                    target.hasTexCoord = source.hasTexCoord;
-                }
-                const ClippedPolygon clipped = clipTriangle(triangle);
-                if (clipped.rejected)
-                {
-                    continue;
-                }
-                for (const ScreenTriangle &screen : projectPolygon(clipped, kWidth, kHeight))
-                {
-                    if (isCulled(classifyTriangle(screen.vertices[0].screen,
-                                                  screen.vertices[1].screen,
-                                                  screen.vertices[2].screen),
-                                 CullMode::Back))
-                    {
-                        continue;
-                    }
-                    rasterizeTriangle(
-                        screen, kWidth, kHeight,
-                        [&](const Fragment &fragment)
-                        {
-                            Vec3 diffuse = material.diffuse;
-                            if (texture != nullptr && fragment.hasTexCoord)
-                            {
-                                const Texel texel =
-                                    texture->sample(fragment.texCoord.x, fragment.texCoord.y);
-                                diffuse = {diffuse.x * texel.r, diffuse.y * texel.g,
-                                           diffuse.z * texel.b};
-                            }
-                            const Vec3 normal = normalize(fragment.normal);
-                            const Vec3 lit = shadowsEnabled
-                                                 ? shadePointShadowed(fragment.worldPosition, normal, diffuse,
-                                                                      material.specular, material.shininess, scene,
-                                                                      binding)
-                                                 : shadePoint(fragment.worldPosition, normal, diffuse,
-                                                              material.specular, material.shininess, scene);
-                            if (framebuffer.depthTestAndWrite(fragment.x, fragment.y, fragment.depth,
-                                                              toColor32(lit)))
-                            {
-                                ++shadedFragments;
-                            }
-                        });
-                }
+                if (std::isfinite(map.depthAt(x, y)))
+                    ++count;
             }
         }
-        return shadedFragments;
+        return count;
     }
-} // namespace
+}
 
 int main()
 {
-    const RoomSpec room{12.0F, 5.0F, 12.0F};
     Scene scene;
-    scene.camera.eye = {0.0F, 2.45F, 5.85F};
-    scene.camera.target = {0.0F, 1.20F, -0.60F};
-    scene.camera.fovYRadians = 77.0F * kPi / 180.0F;
-    scene.ambient = {0.22F, 0.23F, 0.26F};
-    scene.background = {0.02F, 0.025F, 0.035F};
+    std::string error;
+    if (!buildGalleryScene(scene, SHOWROOM_ASSET_DIR, &error))
+    {
+        std::fprintf(stderr, "Failed to build gallery scene: %s\n", error.c_str());
+        return 1;
+    }
+    if (scene.lights.empty())
+    {
+        std::fprintf(stderr, "Gallery scene has no lights.\n");
+        return 1;
+    }
+    const int baffleIndex = scene.findInstance("baffle");
+    if (baffleIndex < 0 || scene.instance(static_cast<std::size_t>(baffleIndex)) == nullptr)
+    {
+        std::fprintf(stderr, "Gallery scene is missing the movable baffle instance.\n");
+        return 1;
+    }
 
     CameraController cameraController(scene.camera);
     TourPlayer tourPlayer(galleryTourRoute());
     bool tourMode = false;
     bool showMinimap = true;
 
-    Light keyLight;
-    keyLight.position = {0.8F, 4.2F, 3.8F};
-    keyLight.color = {1.0F, 0.96F, 0.90F};
-    keyLight.intensity = 1.15F;
-    keyLight.castsShadow = true;
-    scene.lights.push_back(keyLight);
-
-    Light fillLight;
-    fillLight.position = {-3.2F, 2.4F, 4.4F};
-    fillLight.color = {0.78F, 0.86F, 1.0F};
-    fillLight.intensity = 0.40F;
-    fillLight.castsShadow = false;
-    scene.lights.push_back(fillLight);
-
-    const std::size_t roomIndex = scene.addMesh(makeRoomMesh(room));
-    scene.addInstance({"room", roomIndex, Mat4::identity(), true});
-    const EllipsePlinthSpec plinth{};
-    const std::size_t plinthIndex = scene.addMesh(makeEllipsePlinthMesh(plinth));
-    scene.addInstance({"plinth", plinthIndex, Mat4::identity(), true});
-
-    const CornerStandSpec stand{};
-    const std::size_t standMeshIndex = scene.addMesh(makeCornerStandMesh(stand));
-    static const std::array<const char *, 4> standNames = {"stand_NE", "stand_NW", "stand_SE",
-                                                           "stand_SW"};
-    const std::array<Vec3, 4> &standCenters = galleryCornerStandCenters();
-    for (std::size_t i = 0; i < standCenters.size(); ++i)
-    {
-        scene.addInstance(
-            {standNames[i], standMeshIndex, Mat4::translation(standCenters[i]), true});
-    }
-
-    const std::size_t baffleMeshIndex = scene.addMesh(makeBaffleMesh(BaffleSpec{}));
-    scene.addInstance({"baffle", baffleMeshIndex,
-                       Mat4::translation({4.85F, 0.0F, -0.20F}) * Mat4::rotationY(0.5F * kPi), true});
-
-    const std::array<ExhibitSlot, 9> &slots = galleryExhibitSlots();
-    for (const ExhibitSlot &slot : slots)
-    {
-        std::string loadError;
-        Mesh mesh = Mesh::load(assetPath(slot.objPath), &loadError);
-        if (mesh.empty())
-        {
-            std::fprintf(stderr, "M18: cannot load exhibit %s (%s): %s\n", slot.code,
-                         slot.objPath, loadError.c_str());
-            return 1;
-        }
-        const std::size_t meshIndex = scene.addMesh(std::move(mesh));
-        const Mat4 transform =
-            makeExhibitTransform(*scene.mesh(meshIndex), slot.anchor, slot.scale, slot.yawDegrees);
-        scene.addInstance({slot.code, meshIndex, transform, true});
-    }
-
     SceneTextures textures;
-    std::string textureError;
-    if (!loadSceneTextures(scene, textures, textureError))
+    if (!textures.load(scene, &error))
     {
-        std::fprintf(stderr, "M18: %s\n", textureError.c_str());
+        std::fprintf(stderr, "Failed to load scene textures: %s\n", error.c_str());
         return 1;
     }
 
-    Camera lightCamera = scene.camera;
-    lightCamera.eye = keyLight.position;
-    lightCamera.target = {0.0F, 1.2F, -1.0F};
-    lightCamera.fovYRadians = 100.0F * kPi / 180.0F;
-    lightCamera.nearZ = 0.1F;
-    lightCamera.farZ = 30.0F;
-    const LightDepthMap shadowMap = renderLightDepthMap(scene, lightCamera, kShadowSize, kShadowSize);
+    Light &keyLight = scene.lights[0];
+    const Vec3 lightHome = keyLight.position;
+    const Vec3 baffleHome = galleryBaffleHomePosition();
+    Vec3 bafflePosition = baffleHome;
+    if (MeshInstance *baffle = scene.instance(static_cast<std::size_t>(baffleIndex)))
+    {
+        // 与 GalleryScene 的初始挡光板位置保持一致。
+        bafflePosition = baffleHome;
+        baffle->transform = makeGalleryBaffleTransform(bafflePosition);
+    }
+
+    Camera lightCamera = makeGalleryLightCamera(scene.camera, keyLight.position);
+    LightDepthMap shadowMap = renderLightDepthMap(scene, lightCamera, kShadowSize, kShadowSize);
 
     Framebuffer framebuffer(kWidth, kHeight);
     framebuffer.clear(toColor32(scene.background));
-    std::size_t shadedFragments =
-        drawScene(framebuffer, scene, shadowMap, lightCamera, textures, true);
+    RenderOptions renderOptions{};
+    renderOptions.shading = ShadingMode::Phong;
+    renderOptions.shadowsEnabled = true;
+    RenderStats renderStats = drawScene(framebuffer, scene, shadowMap, lightCamera, textures, renderOptions);
     if (showMinimap)
-    {
-        drawGalleryMinimap(framebuffer, cameraController.pose(), tourMode, tourPlayer.currentStop());
-    }
+        drawGalleryMinimap(framebuffer, cameraController.pose(), tourMode,
+                           tourPlayer.currentStop(), Vec2{bafflePosition.x, bafflePosition.z});
+
+    AdjustTarget adjustTarget = AdjustTarget::Camera;
+    ShadingMode shading = ShadingMode::Phong;
+    bool shadowsEnabled = true;
+    bool showLightDepth = false;
+    bool rayMode = false;
+    bool indirectEnabled = true;
+    bool refinePending = false;
+    int plinthDensityPreset = galleryDefaultPlinthDensityPreset();
+
+    RayScene rayGeometry;
+    RayTextures rayTextures;
     std::size_t renderedFrames = 1;
-    const auto renderFrame = [&](float deltaSeconds, const RoamInput &input) -> bool
-    {
-        bool changed = false;
-        if (input.mapToggle)
+
+    const auto currentTitle = [&]() -> std::string {
+        std::string title = "Mini 3D Showroom";
+        if (rayMode)
         {
-            showMinimap = !showMinimap;
-            changed = true;
+            title += " | CPU Ray 320x240 (16:9 view) | ";
+            title += indirectEnabled ? "Direct + 1-bounce Indirect" : "Direct Only";
+            title += shadowsEnabled ? " | shadows ON" : " | shadows OFF";
         }
+        else if (showLightDepth)
+        {
+            title += " | Key Light Depth Map | adjust: ";
+            title += adjustTargetName(adjustTarget);
+        }
+        else
+        {
+            title += " | ";
+            title += shadingModeName(shading);
+            title += shadowsEnabled ? " | shadows ON" : " | shadows OFF";
+            title += tourMode ? " | Tour" : " | Free Roam";
+            title += " | adjust: ";
+            title += adjustTargetName(adjustTarget);
+            const EllipsePlinthSpec plinthSpec = galleryPlinthSpecForPreset(plinthDensityPreset);
+            title += " | plinth ";
+            title += std::to_string(plinthSpec.radialSegments);
+            title += "x";
+            title += std::to_string(plinthSpec.heightSegments);
+        }
+        return title;
+    };
+
+    const auto renderRealtime = [&](bool interactive) {
+        // 光源深度图视图本身是静态放大显示，不参与动态分辨率。
+        const bool lowResolution = interactive && !showLightDepth;
+        const int targetWidth = lowResolution ? kInteractiveWidth : kWidth;
+        const int targetHeight = lowResolution ? kInteractiveHeight : kHeight;
+        if (framebuffer.width() != targetWidth || framebuffer.height() != targetHeight)
+            framebuffer.resize(targetWidth, targetHeight);
+
+        if (showLightDepth)
+        {
+            renderLightDepthView(framebuffer, shadowMap, 0.1F, 30.0F);
+            return;
+        }
+
+        framebuffer.clear(toColor32(scene.background));
+        renderOptions.shading = shading;
+        renderOptions.shadowsEnabled = shadowsEnabled;
+        renderStats = drawScene(framebuffer, scene, shadowMap, lightCamera, textures, renderOptions);
+        if (showMinimap)
+            drawGalleryMinimap(framebuffer, cameraController.pose(), tourMode,
+                               tourPlayer.currentStop(),
+                               Vec2{bafflePosition.x, bafflePosition.z});
+    };
+
+    const auto renderRaySnapshot = [&]() {
+        if (framebuffer.width() != kRayWidth || framebuffer.height() != kRayHeight)
+            framebuffer.resize(kRayWidth, kRayHeight);
+        const auto start = std::chrono::steady_clock::now();
+        Framebuffer rayFrame(kRayActiveWidth, kRayActiveHeight);
+        RayIndirectStats rayStats{};
+        const bool ok = renderRayIndirect(scene, rayGeometry, rayTextures, rayFrame,
+                                          shadowsEnabled, indirectEnabled, &rayStats);
+        if (!ok)
+        {
+            std::fprintf(stderr, "CPU ray snapshot failed (framebuffer or ray scene invalid).\n");
+            return false;
+        }
+        // 上下黑边保持 320×240 输出画布；中间 320×180 与实时窗口的 16:9 投影一一对应。
+        framebuffer.clear(Color32{0, 0, 0, 255});
+        for (int y = 0; y < kRayActiveHeight; ++y)
+        {
+            for (int x = 0; x < kRayActiveWidth; ++x)
+                framebuffer.setPixel(x, y + kRayLetterboxRows, rayFrame.pixel(x, y));
+        }
+        const double milliseconds = std::chrono::duration<double, std::milli>(
+                                        std::chrono::steady_clock::now() - start)
+                                        .count();
+        const CameraPose &pose = cameraController.pose();
+        std::printf("CPU ray snapshot %dx%d (active %dx%d, 16:9 projection letterboxed y=%d): %s, shadows %s, %.1f ms | primary rays %zu hits %zu misses %zu | reflection rays %zu hits %zu | shadow rays %zu attenuated %zu\n",
+                    kRayWidth, kRayHeight, kRayActiveWidth, kRayActiveHeight, kRayLetterboxRows,
+                    indirectEnabled ? "indirect ON" : "indirect OFF",
+                    shadowsEnabled ? "ON" : "OFF", milliseconds,
+                    rayStats.primaryRays, rayStats.primaryHits, rayStats.misses,
+                    rayStats.reflectionRays, rayStats.reflectionHits,
+                    rayStats.shadowRays, rayStats.shadowBlocked);
+        std::printf("  camera eye (%.3f, %.3f, %.3f) yaw %.3f pitch %.3f | key light (%.3f, %.3f, %.3f) | baffle (%.3f, %.3f, %.3f)\n",
+                    pose.eye.x, pose.eye.y, pose.eye.z, pose.yaw, pose.pitch,
+                    keyLight.position.x, keyLight.position.y, keyLight.position.z,
+                    bafflePosition.x, bafflePosition.y, bafflePosition.z);
+        return true;
+    };
+
+    const auto enterRayView = [&]() {
+        const auto start = std::chrono::steady_clock::now();
+        if (!rayGeometry.build(scene))
+        {
+            std::fprintf(stderr, "CPU ray view: failed to build ray geometry.\n");
+            return false;
+        }
+        if (!rayTextures.load(scene, &error))
+        {
+            std::fprintf(stderr, "CPU ray view: failed to load ray textures: %s\n", error.c_str());
+            return false;
+        }
+        rayMode = true;
+        showLightDepth = false;
+        adjustTarget = AdjustTarget::Camera;
+        const double buildMs = std::chrono::duration<double, std::milli>(
+                                   std::chrono::steady_clock::now() - start)
+                                   .count();
+        std::printf("CPU ray view entered: %zu triangles (full scene including translucent), %zu textures (translucent materials %zu, skipped %zu), scene build %.1f ms\n",
+                    rayGeometry.triangleCount(), rayTextures.textureCount(),
+                    rayTextures.translucentMaterials, rayTextures.translucentSkipped, buildMs);
+        return renderRaySnapshot();
+    };
+
+    std::printf("Mini 3D Showroom (final interactive build)\n");
+    std::printf("Scene: %zu meshes, %zu instances, %zu triangles, %zu opaque textures, %zu translucent material slots\n",
+                scene.meshes.size(), scene.instances.size(), scene.totalTriangles(),
+                textures.loadedTextures, textures.translucentMaterials);
+    std::printf("Shadow map: %dx%d, %zu covered pixels (key light); CPU ray snapshot: %dx%d (%dx%d active, centered 16:9 view)\n",
+                shadowMap.width(), shadowMap.height(), countShadowPixels(shadowMap),
+                kRayWidth, kRayHeight, kRayActiveWidth, kRayActiveHeight);
+    std::printf("Roam: W/A/S/D move, Q/E down/up, arrow keys look, R reset camera, M minimap, T tour, Space pause, N/B stops, 1-8 stop slots, Esc quit\n");
+    std::printf("Acceptance controls: F cycles adjust target (Camera -> Key Light -> Baffle); G Flat/Gouraud/Phong; H shadows on/off; V light depth map; P CPU ray view on/off; I direct/indirect in ray view\n");
+    std::printf("Plinth sampling density: Z decrease / X increase preset (default %dx%d); presets 24x6, 32x8, 48x10, 64x12, 96x16, 128x24\n",
+                galleryPlinthSpecForPreset(plinthDensityPreset).radialSegments,
+                galleryPlinthSpecForPreset(plinthDensityPreset).heightSegments);
+    std::printf("When adjust target is Key Light or Baffle: W/A/S/D move it, Q/E raise/lower the light, R restores its home position. The shadow map is rebuilt after every move.\n");
+    std::printf("Adaptive render: 480x270 while moving for responsiveness, then refined to 960x540 when the camera/object stops.\n");
+
+    Viewport viewport(kWidth, kHeight, currentTitle());
+    const auto renderFrame = [&](float deltaSeconds, const RoamInput &input) -> bool {
+        if (input.rayViewToggle)
+        {
+            if (rayMode)
+            {
+                rayMode = false;
+                refinePending = false;
+                if (framebuffer.width() != kWidth || framebuffer.height() != kHeight)
+                    framebuffer.resize(kWidth, kHeight);
+                renderRealtime(false);
+                ++renderedFrames;
+                viewport.setTitle(currentTitle());
+                std::printf("CPU ray view closed; realtime rendering resumed. frame %zu\n", renderedFrames);
+                return true;
+            }
+            if (enterRayView())
+            {
+                ++renderedFrames;
+                viewport.setTitle(currentTitle());
+                return true;
+            }
+            return false;
+        }
+
+        if (rayMode)
+        {
+            if (input.indirectToggle)
+            {
+                indirectEnabled = !indirectEnabled;
+                renderRaySnapshot();
+                ++renderedFrames;
+                viewport.setTitle(currentTitle());
+                std::printf("Ray indirect %s\n", indirectEnabled ? "ON (direct + one specular bounce)" : "OFF (direct only)");
+                return true;
+            }
+            // 光追视图使用进入瞬间的相机与场景状态；冻结漫游/巡游，直到按 P 返回。
+            return false;
+        }
+
+        bool changed = false;
+        bool geometryChanged = false;
+        bool continuousMotion = false;
+
+        if (input.shadingToggle)
+        {
+            shading = nextShadingMode(shading);
+            changed = true;
+            std::printf("Shading: %s\n", shadingModeName(shading));
+        }
+        if (input.shadowToggle)
+        {
+            shadowsEnabled = !shadowsEnabled;
+            changed = true;
+            std::printf("Realtime shadows: %s\n", shadowsEnabled ? "ON" : "OFF");
+        }
+        if (input.depthViewToggle)
+        {
+            showLightDepth = !showLightDepth;
+            changed = true;
+            std::printf("Light depth map view: %s\n", showLightDepth ? "ON" : "OFF");
+        }
+        if (input.cycleAdjustTarget)
+        {
+            if (tourMode)
+            {
+                std::printf("Adjust mode is unavailable during the guided tour; press T to return to free roam.\n");
+            }
+            else
+            {
+                adjustTarget = nextAdjustTarget(adjustTarget);
+                changed = true;
+                std::printf("Adjust target: %s\n", adjustTargetName(adjustTarget));
+            }
+        }
+        if (input.plinthDensityUp || input.plinthDensityDown)
+        {
+            const int direction = (input.plinthDensityUp ? 1 : 0) - (input.plinthDensityDown ? 1 : 0);
+            const int nextPreset = std::clamp(plinthDensityPreset + direction, 0,
+                                              kGalleryPlinthDensityPresetCount - 1);
+            if (nextPreset != plinthDensityPreset)
+            {
+                if (setGalleryPlinthDensity(scene, nextPreset))
+                {
+                    plinthDensityPreset = nextPreset;
+                    geometryChanged = true;
+                    changed = true;
+                    const EllipsePlinthSpec spec = galleryPlinthSpecForPreset(plinthDensityPreset);
+                    const int plinthInstance = scene.findInstance("plinth");
+                    const Mesh *plinthMesh = nullptr;
+                    if (plinthInstance >= 0)
+                    {
+                        const MeshInstance *instance =
+                            scene.instance(static_cast<std::size_t>(plinthInstance));
+                        if (instance != nullptr)
+                            plinthMesh = scene.mesh(instance->meshIndex);
+                    }
+                    std::printf("Plinth sampling density: preset %d/%d, radialSegments %d, heightSegments %d, mesh %zu faces%s\n",
+                                plinthDensityPreset, kGalleryPlinthDensityPresetCount - 1,
+                                spec.radialSegments, spec.heightSegments,
+                                plinthMesh != nullptr ? plinthMesh->faces.size() : 0U,
+                                " (rebuilt; shadow map refreshed)");
+                }
+                else
+                {
+                    std::fprintf(stderr, "Plinth mesh rebuild failed.\n");
+                }
+            }
+            else
+            {
+                const EllipsePlinthSpec spec = galleryPlinthSpecForPreset(plinthDensityPreset);
+                std::printf("Plinth sampling density at %s limit: preset %d/%d, radialSegments %d, heightSegments %d\n",
+                            direction > 0 ? "maximum" : "minimum", plinthDensityPreset,
+                            kGalleryPlinthDensityPresetCount - 1, spec.radialSegments,
+                            spec.heightSegments);
+            }
+        }
+
         if (input.tourToggle)
         {
             tourMode = !tourMode;
+            changed = true;
             if (tourMode)
             {
-                tourPlayer.start();
-                cameraController.setPose(tourPlayer.pose(), scene.camera);
+                if (tourPlayer.start())
+                    std::printf("Guided tour: ON\n");
+                else
+                {
+                    tourMode = false;
+                    std::printf("Guided tour is unavailable.\n");
+                }
             }
             else
             {
                 tourPlayer.stop();
+                std::printf("Guided tour: OFF\n");
             }
-            changed = true;
+            if (tourMode)
+                adjustTarget = AdjustTarget::Camera;
         }
 
         if (tourMode)
         {
-            changed = tourPlayer.update(input, deltaSeconds) || changed;
+            const bool moved = tourPlayer.update(input, deltaSeconds);
+            changed = moved || changed;
+            continuousMotion = moved || continuousMotion;
             cameraController.setPose(tourPlayer.pose(), scene.camera);
+        }
+        else if (adjustTarget == AdjustTarget::Camera)
+        {
+            const bool moved = cameraController.update(input, deltaSeconds, scene.camera);
+            changed = moved || changed;
+            continuousMotion = moved || continuousMotion;
         }
         else
         {
-            changed = cameraController.update(input, deltaSeconds, scene.camera) || changed;
-        }
-        if (!changed)
-        {
-            return false;
-        }
-        framebuffer.clear(toColor32(scene.background));
-        shadedFragments = drawScene(framebuffer, scene, shadowMap, lightCamera, textures, true);
-        if (showMinimap)
-        {
-            drawGalleryMinimap(framebuffer, cameraController.pose(), tourMode,
-                               +tourPlayer.currentStop());
-        }
-        ++renderedFrames;
-        return true;
-    };
-    std::size_t shadowPixels = 0;
-    for (int y = 0; y < shadowMap.height(); ++y)
-    {
-        for (int x = 0; x < shadowMap.width(); ++x)
-        {
-            if (std::isfinite(shadowMap.depthAt(x, y)))
+            if (input.reset)
             {
-                ++shadowPixels;
+                if (adjustTarget == AdjustTarget::Light)
+                {
+                    keyLight.position = lightHome;
+                    std::printf("Key light restored to home position.\n");
+                }
+                else if (adjustTarget == AdjustTarget::Baffle)
+                {
+                    bafflePosition = baffleHome;
+                    if (MeshInstance *baffle = scene.instance(static_cast<std::size_t>(baffleIndex)))
+                        baffle->transform = makeGalleryBaffleTransform(bafflePosition);
+                    std::printf("Baffle restored to home position.\n");
+                }
+                geometryChanged = true;
+                changed = true;
+                continuousMotion = true;
+            }
+
+            const CameraPose &pose = cameraController.pose();
+            const Vec3 forward = normalize(Vec3{std::sin(pose.yaw), 0.0F, -std::cos(pose.yaw)});
+            const Vec3 right = normalize(Vec3{std::cos(pose.yaw), 0.0F, std::sin(pose.yaw)});
+            const float forwardAxis = (input.forward ? 1.0F : 0.0F) - (input.backward ? 1.0F : 0.0F);
+            const float strafeAxis = (input.strafeRight ? 1.0F : 0.0F) - (input.strafeLeft ? 1.0F : 0.0F);
+            const float verticalAxis = (input.ascend ? 1.0F : 0.0F) - (input.descend ? 1.0F : 0.0F);
+            const Vec3 move = forward * forwardAxis + right * strafeAxis + Vec3{0.0F, verticalAxis, 0.0F};
+            if (length(move) > 0.00001F && deltaSeconds > 0.0F)
+            {
+                constexpr float kAdjustSpeed = 1.8F;
+                const Vec3 delta = normalize(move) * (kAdjustSpeed * deltaSeconds);
+                if (adjustTarget == AdjustTarget::Light)
+                {
+                    keyLight.position.x = std::clamp(keyLight.position.x + delta.x, -5.2F, 5.2F);
+                    keyLight.position.y = std::clamp(keyLight.position.y + delta.y, 0.35F, 4.7F);
+                    keyLight.position.z = std::clamp(keyLight.position.z + delta.z, -5.2F, 5.2F);
+                }
+                else
+                {
+                    bafflePosition.x = std::clamp(bafflePosition.x + delta.x, -5.2F, 5.2F);
+                    bafflePosition.y = 0.0F;
+                    bafflePosition.z = std::clamp(bafflePosition.z + delta.z, -5.2F, 5.2F);
+                    if (MeshInstance *baffle = scene.instance(static_cast<std::size_t>(baffleIndex)))
+                        baffle->transform = makeGalleryBaffleTransform(bafflePosition);
+                }
+                geometryChanged = true;
+                changed = true;
             }
         }
-    }
 
-    std::printf("M18: %zu exhibits placed, 4 corner stands, 1 baffle, %zu translucent materials skipped\n",
-                slots.size(), textures.translucentSkipped);
-    std::printf("M19: WASD move, Q/E down/up, arrows look, R reset, Esc exit\n");
-    std::printf("M20: %zu stops, %zu cubic bezier segments, dwell %.1f s, segment %.1f s\n",
-                galleryTourRoute().stopCount(), galleryTourRoute().segmentCount(),
-                tourPlayer.settings().dwellSeconds, tourPlayer.settings().segmentSeconds);
-    std::printf("M20: T tour/manual, Space pause, N/B or 1-%zu jump stop, R stop 1, Esc exit\n",
-                galleryTourRoute().stopCount());
-    std::printf("M21: minimap %dx%d, %zu stops, %d samples/segment, CPU line/circle/fill/clip\n",
-                kMinimapPanelSize, kMinimapPanelSize, galleryTourRoute().stopCount(),
-                kMinimapRouteSamplesPerSegment);
-    std::printf("M21: M toggles minimap (default on), Esc exit\n");
-    std::printf("M19: scene %zu triangles, %zu shaded fragments, %zu shadow pixels written\n",
-                scene.totalTriangles(), shadedFragments, shadowPixels);
-    std::fflush(stdout);
+        if (input.mapToggle && !showLightDepth)
+        {
+            showMinimap = !showMinimap;
+            changed = true;
+            std::printf("Minimap: %s\n", showMinimap ? "ON" : "OFF");
+        }
 
-    Viewport viewport(kWidth, kHeight, "Mini 3D Showroom - M21 - Navigation Map");
+        if (geometryChanged)
+        {
+            lightCamera = makeGalleryLightCamera(scene.camera, keyLight.position);
+            shadowMap = renderLightDepthMap(scene, lightCamera, kShadowSize, kShadowSize);
+        }
+
+        if (!changed)
+        {
+            if (refinePending)
+            {
+                refinePending = false;
+                renderRealtime(false);
+                ++renderedFrames;
+                viewport.setTitle(currentTitle());
+                return true;
+            }
+            return false;
+        }
+
+        const bool lowResolutionInteractive = continuousMotion && !showLightDepth;
+        renderRealtime(lowResolutionInteractive);
+        refinePending = lowResolutionInteractive;
+        ++renderedFrames;
+        viewport.setTitle(currentTitle());
+        return true;
+    };
+
     viewport.run(framebuffer, renderFrame);
-    const CameraPose &pose = cameraController.pose();
-    if (tourMode)
-    {
-        std::printf("M20: tour exit at stop %zu, segment progress %.3f, paused=%d, %zu frames rendered\n",
-                    tourPlayer.currentStop() + 1, tourPlayer.segmentProgress(),
-                    tourPlayer.paused() ? 1 : 0, renderedFrames);
-    }
-    else
-    {
-        std::printf("M20: tour exit in manual mode, %zu frames rendered\n", renderedFrames);
-    }
-    std::printf("M19: camera exit at (%.2f, %.2f, %.2f), yaw %.1f deg, pitch %.1f deg, %zu frames rendered\n",
-                pose.eye.x, pose.eye.y, pose.eye.z, pose.yaw * 180.0F / kPi,
-                pose.pitch * 180.0F / kPi, renderedFrames);
-    std::printf("M21: minimap exit visible=%d, frames rendered %zu\n", showMinimap ? 1 : 0,
-                renderedFrames);
 
+    std::printf("Mini 3D Showroom closed after %zu rendered frames.\n", renderedFrames);
     return 0;
 }

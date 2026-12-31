@@ -487,12 +487,24 @@ int runMinimapTests()
               "+X moves right and +Z moves down on screen");
 
         const MinimapLayout small = makeGalleryMinimapLayout(320, 180);
-        check(small.valid() && small.panel.x == 152 && small.panel.y == 12 &&
-                  small.panel.width == 156 && small.panel.height == 156 &&
-                  small.plot.x == 163 && small.plot.y == 23 && small.plot.width == 134 &&
-                  near(small.scale, 133.0F / 12.0F) && small.panel.x + small.panel.width <= 320 &&
+        check(small.valid() && small.panel.x == 237 && small.panel.y == 4 &&
+                  small.panel.width == 79 && small.panel.height == 79 &&
+                  small.plot.x == 243 && small.plot.y == 10 && small.plot.width == 67 &&
+                  near(small.scale, 66.0F / 12.0F) && near(small.uiScale, 1.0F / 3.0F) &&
+                  small.panel.x + small.panel.width <= 320 &&
                   small.panel.y + small.panel.height <= 180,
-              "320x180 shrinks the panel to 156x156 and keeps it inside the framebuffer");
+              "320x180 scales the panel to one third (79x79) and keeps it inside the framebuffer");
+
+        const MinimapLayout half = makeGalleryMinimapLayout(480, 270);
+        check(half.valid() && half.panel.x == 356 && half.panel.y == 6 &&
+                  half.panel.width == 118 && half.panel.height == 118 &&
+                  half.plot.x == 365 && half.plot.y == 15 && half.plot.width == 100 &&
+                  near(half.scale, 99.0F / 12.0F) && near(half.uiScale, 0.5F),
+              "480x270 scales the minimap by 0.5 so 2x presentation matches the 960x540 layout");
+        check(half.panel.x * 2 == normal.panel.x && half.panel.y * 2 == normal.panel.y &&
+                  half.panel.width * 2 == normal.panel.width &&
+                  near(half.centerX * 2.0F, normal.centerX - 0.5F),
+              "half-resolution minimap panel aligns with the native-resolution panel after 2x zoom");
     }
 
     std::printf("Minimap: CPU overlay, geometry and camera markers\n");
@@ -518,6 +530,15 @@ int runMinimapTests()
               "north-east corner stand is drawn in its steel-blue fill");
         check(sameColor(framebuffer.pixel(910, 126), Color32{178, 112, 190, 255}),
               "baffle is drawn as a purple top-down segment at (4.85,-0.20)");
+        Framebuffer movedBaffle(960, 540);
+        movedBaffle.clear(kBackground);
+        drawGalleryMinimap(movedBaffle, home, false, 0, Vec2{-4.0F, 2.0F});
+        int movedPurple = 0;
+        for (const Color32 &pixel : movedBaffle.colorBuffer())
+            if (sameColor(pixel, Color32{178, 112, 190, 255}))
+                ++movedPurple;
+        check(movedPurple > 0 && !sameColor(movedBaffle.pixel(910, 126), Color32{178, 112, 190, 255}),
+              "moving the baffle moves its purple minimap marker away from the home position");
         check(sameColor(framebuffer.pixel(902, 193), Color32{245, 226, 151, 255}),
               "non-active whale stop is drawn as a warm circular marker");
         check(sameColor(framebuffer.pixel(830, 221), Color32{112, 255, 153, 255}) ||

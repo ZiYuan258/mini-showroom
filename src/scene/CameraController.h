@@ -33,6 +33,17 @@ struct RoamInput
     bool tourPrevious = false; // B：跳到上一停靠点并暂停（脉冲）
     int stopSlot = -1;         // 1–8：直接回到指定停靠点并暂停（脉冲，-1 表示无）
     bool mapToggle = false;    // M：显示 / 隐藏二维导航小地图（脉冲）
+
+    // 以下是最终交付验收需要的交互脉冲；由 Viewport 在按下按键时置 true，
+    // 主程序消费后由 Viewport 清零。
+    bool cycleAdjustTarget = false; // F：切换 W/A/S/D/Q/E 调整的对象（相机→主灯→挡光板）
+    bool shadingToggle = false;     // G：Flat → Gouraud → Phong
+    bool shadowToggle = false;      // H：开关实时阴影
+    bool depthViewToggle = false;   // V：显示/隐藏主灯光源深度图
+    bool rayViewToggle = false;     // P：进入/退出当前机位 CPU 光追对照视图
+    bool indirectToggle = false;    // I：光追视图内切换 直接光 / 直接光+一次间接光
+    bool plinthDensityUp = false;   // X：提高中央展台自由曲面的采样密度档位
+    bool plinthDensityDown = false; // Z：降低中央展台自由曲面的采样密度档位
 };
 
 struct CameraRoamSettings

@@ -3,6 +3,8 @@
 > 返回 [接口文档索引](README.md) ｜ 背景与实现笔记见教学工作区 `pbl/plan/modules/M16-room-geometry.md`
 >
 > **状态：已实现并验收（2026-12-30）。** 本层在 `src/geometry/Room.h/.cpp` 中用程序生成封闭长方体房间，在 `src/main.cpp` 中把六面材质接入现有光照/阴影管线，并新增 `tests/room/` 的 18 项测试。实际运行 `room_tests` **18 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；十五套测试合计 **529 项**全过。`showroom.exe` 当前窗口标题为 `Mini 3D Showroom - M16 - Room Shell`。
+>
+> **最终整合更新（2026-12-31）**：`RoomSpec` 增加 `floorTileSize = 2.0F` 与 `wallTileSize = 2.5F`；`makeRoomMesh` 为所有顶点生成 UV，`GalleryScene` 把地板绑定 `floor_marble_tiles.jpg`、四面墙绑定 `wall_stone_slates.jpg`（天花板仍为纯色材质）。下文“本层不提供 UV”“材质不带 map_Kd”“演示仍为三球”等描述属于 M16 历史阶段；当前接口与 18 项测试已更新为平铺 UV 约定，详见 [final-integration-api.md](final-integration-api.md)。
 
 ## 1. 文件与角色
 
@@ -60,9 +62,11 @@ binding.bias = ShadowBias{0.05F, 0.10F};   // 只属于 M16 演示场景
 ```cpp
 struct RoomSpec
 {
-    float width = 12.0F;    // x 方向
-    float height = 5.0F;    // y 方向，从地板 y=0 到天花板
-    float depth = 12.0F;    // z 方向
+    float width = 12.0F;         // x 方向
+    float height = 5.0F;         // y 方向，从地板 y=0 到天花板
+    float depth = 12.0F;         // z 方向
+    float floorTileSize = 2.0F;  // 地板/天花板每个 UV 平铺周期的世界米数
+    float wallTileSize = 2.5F;   // 四面墙每个 UV 平铺周期的世界米数
 };
 ```
 
@@ -91,8 +95,8 @@ Mesh makeRoomMesh(const RoomSpec &room);
 
 | 情况 | 返回值 |
 |---|---|
-| 三个尺寸都是正的有限数 | 12 个 `Face`（每面 2 个三角形）、6 个 `Material`、0 个额外依赖 |
-| 任一尺寸为 `0`、负数、NaN 或 `±inf` | 空 `Mesh`（`faces` 与 `materials` 都为空） |
+| 三个尺寸与两个平铺尺度都是正的有限数 | 12 个 `Face`（每面 2 个三角形）、6 个 `Material`，每个顶点带平铺 UV |
+| 任一尺寸或平铺尺度为 `0`、负数、NaN 或 `±inf` | 空 `Mesh`（`faces` 与 `materials` 都为空） |
 
 非法尺寸会在创建材质之前直接返回，不会自动钳制成一个最小房间。合法输入下函数确定性生成，不读文件、不依赖全局状态，也不要求窗口或 OpenGL。
 
@@ -116,7 +120,7 @@ Mesh makeRoomMesh(const RoomSpec &room);
 | 4 | `backWall` | `z=-depth/2` | `(0, 0, +1)` | `(x0,0,z0) → (x1,0,z0) → (x1,h,z0) → (x0,h,z0)` | 冷灰蓝 `(0.55,0.61,0.67)` |
 | 5 | `frontWall` | `z=+depth/2` | `(0, 0, -1)` | `(x0,0,z1) → (x0,h,z1) → (x1,h,z1) → (x1,0,z1)` | 暖灰 `(0.60,0.57,0.53)` |
 
-其中 `x0=-width/2`、`x1=+width/2`、`z0=-depth/2`、`z1=+depth/2`、`h=height`。六个材质的高光强度都很低；地板稍高（`shininess=28`），天花板几乎只留漫反射。材质只填漫反射色、高光色与光泽度，`diffuseMap` 为空、`hasDiffuseMap=false`，本阶段不接场景纹理。
+其中 `x0=-width/2`、`x1=+width/2`、`z0=-depth/2`、`z1=+depth/2`、`h=height`。六个材质的高光强度都很低；地板稍高（`shininess=28`），天花板几乎只留漫反射。`makeRoomMesh` 自身仍不设置 `diffuseMapPath`；最终整合的 `buildGalleryScene` 在场景装配阶段把地板槽绑定 `floor_marble_tiles.jpg`、四面墙槽绑定 `wall_stone_slates.jpg`。每个面的 UV 从矩形左下角起按世界尺寸除以对应 `*TileSize` 展开，`hasTexCoord=true`。
 
 ### 3.4 演示中的接线
 
@@ -142,7 +146,7 @@ Mesh makeRoomMesh(const RoomSpec &room);
 - **每条边共享顶点位置但不要求索引。** 本实现输出普通 `Face` 列表，位置相同即可，不是索引网格。每个面内部两三角形共用同一平面法向，因此 Phong 插值后仍是平面外观；相邻两面法向不同是正常的硬边。
 - **总面积可校验封闭性。** 对 `10×4×8` 的测试房间，总面积应为 `2*(10*4 + 10*8 + 4*8) = 304`；单位房间应为 `6`。每个三角形面积正且有限、法向都朝几何中心、材质名顺序固定。
 - **左右前后命名固定于坐标轴。** 相机移动到房间另一侧不会交换 `leftWall/rightWall` 的定义；变换房间实例后，世界空间位置由模型矩阵决定，但网格本地约定仍如此。
-- **本层不提供 UV。** 顶点的 `texCoord` 保持默认、`hasTexCoord=false`，材质不带 `map_Kd`。后续接入地板/墙面纹理时再补 UV，不能在本阶段假设贴图已生效。
+- **UV 平铺尺度必须为正有限数。** 顶点 `texCoord` 以世界尺寸除以对应 `*TileSize` 生成、`hasTexCoord=true`；非法尺度导致空网格。`Room` 层不加载贴图，贴图路径由 `GalleryScene` 装配，纹理采样与 alpha 语义见 `SoftwareRenderer` / `final-integration-api.md`。
 - **演示 bias 不是 M15 默认值。** 房间包住灯，斜顶面在默认 `{0.010,0.050}` 下会出现细碎自阴影格纹；`drawScene` 给本场景设为 `{0.05,0.10}` 后干净。M15 的 `ShadowBias` 默认值和比较公式没有改动；增大 bias 过量会导致阴影与遮挡物脱离，需结合场景调。
 - **不越界做后续模块。** 不加椭圆展台、角座、展品、纹理、漫游、PCF 或软阴影；`RoomSpec` 尺寸可由调用方调整，但生成器只生成规则长方体。
 

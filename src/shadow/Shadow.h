@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/math/Mat4.h"
 #include "core/math/Vec.h"
 #include "shadow/LightDepthMap.h"
 
@@ -21,7 +22,21 @@ struct ShadowBinding
     Camera lightCamera{};
     const LightDepthMap *map = nullptr;
     ShadowBias bias{};
+
+    // 可选的灯视图投影矩阵缓存。setAspectFromSize 由 prepareShadowBinding 处理。
+    // 渲染一帧前准备一次，逐片元阴影比较就不必重建矩阵。
+    Mat4 lightViewProjection{};
+    bool hasLightViewProjection = false;
 };
+
+// 根据地图尺寸补全灯相机宽高比，并预先算好 projection * view。
+// 地图为空时仍返回原 binding（shadowVisibilityPrepared 会直接判亮）。
+ShadowBinding prepareShadowBinding(ShadowBinding binding) noexcept;
+
+// 与 shadowVisibility 结果一致；若 binding 已由 prepareShadowBinding 准备过，
+// 直接使用缓存的灯视图投影矩阵。normal 同样只用于 slope bias。
+float shadowVisibilityPrepared(const Vec3 &worldPosition, const Vec3 &normal,
+                               const ShadowBinding &binding) noexcept;
 
 // 把 worldPosition 投到灯相机，和地图中最近的灯距比较。
 // 返回 1 表示亮（可见），0 表示被挡住；地图为空、像元为空或在灯视锥外时返回 1。

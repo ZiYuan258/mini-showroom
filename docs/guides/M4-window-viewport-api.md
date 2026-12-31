@@ -3,6 +3,8 @@
 > 返回 [接口文档索引](README.md) ｜ [项目 README](../../README.md) ｜ 实现计划见教学工作区 `pbl/plan/modules/M04-window-display.md`
 >
 > 本文只讲**怎么用** M4 的窗口显示接口。M4 是工具层：负责开窗、键鼠、把 CPU 帧缓冲显示到屏幕；它不做三维计算，不是课程考点。课程内容在 M1–M3（数学、帧缓冲）和后续光栅化/光照/阴影模块。
+>
+> **最终整合补充（2026-12-31）**：`Viewport` 新增 `setTitle(const std::string&)`，供主程序刷新着色模式、阴影、调整目标、展台密度与光追状态标题；键鼠脉冲已扩展 `F/G/H/V/P/I/Z/X` 等，最终接线见 [final-integration-api.md](final-integration-api.md)。
 
 ## 1. 这一层是什么
 
@@ -66,6 +68,10 @@ int main()
 - 设置 `GLUT_ACTION_ON_WINDOW_CLOSE = GLUT_ACTION_GLUTMAINLOOP_RETURNS`，使窗口关闭/Esc 后 `glutMainLoop()` 返回而不是直接终止进程。
 
 > 一个进程只需要构造一个 `Viewport`。内部用一个全局指针把 freeglut 的 C 回调转发到当前 `Viewport` 实例。
+
+### `void setTitle(const std::string& title)`
+
+更新已创建窗口的标题栏文字。只调用窗口层接口，不改变帧缓冲、相机或渲染状态；主程序在切换漫游/路线、着色模式、阴影、调整目标、展台密度和光追视图时调用。
 
 ### `void run(const Framebuffer& framebuffer)`
 
