@@ -5,6 +5,8 @@
 > **状态：已实现（2026-12-29）。** M2 的 `Texture` 负责 UV 环绕与采样，M10 的 `Fragment::texCoord` 已是透视校正后的 UV，M11 的 `depthTestAndWrite` 负责颜色/深度写入；M12 在 `src/main.cpp` 把三段接起来，并新增 `tests/texture_raster/` 的 24 项集成测试。实际运行 `texture_raster_tests` **24 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；M12 验收时十一套测试合计 446 项全过。验收时的 `showroom.exe` 是 8×8 朝向图四边形演示；当前版本已进入 M14，窗口改为光源深度图演示，见 [M14 接口说明](M14-light-depth-map-api.md)。**M12 阶段只覆盖最近邻采样与透视校正 UV，不含光照、透明混合、gamma 或 mipmap。**
 >
 > **最终过滤管线更新（2026-12-31）**：当前 `Texture` 已提供 Mipmap 链、`sampleBilinear` 与 `sampleFiltered`；`Fragment` 同时携带屏幕空间 UV 导数 `texCoordDdx/Ddy`，`SoftwareRenderer` 用 `sampleFiltered` 完成按 LOD 的三线性过滤，光追快照使用 `sampleBilinear(lod=0)`。原 `Texture::sample` 最近邻实现与下文 M12 示例仍保留，用于基础测试和对照；最终接线见 [final-integration-api.md](final-integration-api.md)。
+>
+> **色彩空间更新（2026-12-31 后续）**：当前 `Texture::sample`/`sampleBilinear`/`sampleFiltered` 返回的 `Texel.rgb` 已由 sRGB 字节解码为线性光，alpha 不变；Mipmap 生成在线性 RGB 空间求平均。下文“未做 gamma 转换”的示例和阶段描述仅代表 M12 历史阶段；当前接口见 [gamma-color-pipeline.md](gamma-color-pipeline.md)。
 
 ## 1. 文件与角色
 
@@ -67,7 +69,7 @@ Texel Texture::sample(float u, float v) const noexcept;
 | 采样方式 | 最近邻：取所在 texel，不做双线性/mipmap |
 | 通道 | 1 通道复制为 RGB；2 通道 R/G；3 通道 R/G/B；4 通道再带 A |
 | 失败 | 空纹理/无图像返回 `Texel{}`（全 0，a=1） |
-| 数值 | 0–1 浮点，未做 gamma 转换 |
+| 数值 | 0–1 浮点；当前最终语义为 sRGB 解码后的线性 RGB、线性覆盖率 alpha（M12 阶段文档以下按原始字节描述） |
 
 ### 3.2 `Texel`
 

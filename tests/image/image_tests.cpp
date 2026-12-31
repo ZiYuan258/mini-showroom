@@ -1,5 +1,6 @@
 #include "core/image/Image.h"
 #include "core/image/Texture.h"
+#include "core/color/Gamma.h"
 
 #include <cmath>
 #include <cstdint>
@@ -143,8 +144,12 @@ int runImageTests()
         const Image image = Image::load(assetPath("textures/floor_marble_tiles.jpg"));
         const Texture texture(image);
         const Texel bottomLeft = texture.sample(0.0f, 0.0f);
-        check(nearlyEqual(bottomLeft.r, 132.0f / 255.0f) && nearlyEqual(bottomLeft.g, 120.0f / 255.0f) && nearlyEqual(bottomLeft.b, 108.0f / 255.0f),
-              "sample(0,0) matches bottom-left pixel");
+        const float expectedR = gamma::srgb8ToLinear(132);
+        const float expectedG = gamma::srgb8ToLinear(120);
+        const float expectedB = gamma::srgb8ToLinear(108);
+        check(nearlyEqual(bottomLeft.r, expectedR) && nearlyEqual(bottomLeft.g, expectedG) &&
+                  nearlyEqual(bottomLeft.b, expectedB),
+              "sample(0,0) matches bottom-left pixel decoded from sRGB to linear");
         check(nearlyEqual(bottomLeft.a, 1.0f), "3-channel image samples as opaque");
     }
 
@@ -166,7 +171,8 @@ int runImageTests()
                   nearlyEqual(greenCenter.b, 0.0F),
               "bilinear sample at the green texel center stays green");
 
-        const float expectedAverage = 128.0F / 255.0F;
+        // 2×2 主色在线性空间平均为 0.5；经 8 位 sRGB Mip 存储量化后再解码。
+        const float expectedAverage = gamma::srgb8ToLinear(gamma::linearToSrgb8(0.5F));
         const Texel center = texture.sampleBilinear(0.5F, 0.5F, 0.0F);
         check(nearlyEqual(center.r, 0.5F) && nearlyEqual(center.g, 0.5F) &&
                   nearlyEqual(center.b, 0.5F),

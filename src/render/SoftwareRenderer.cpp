@@ -1,5 +1,6 @@
 #include "render/SoftwareRenderer.h"
 
+#include "core/color/Gamma.h"
 #include "core/image/Image.h"
 #include "render/Backface.h"
 #include "render/Clip.h"
@@ -19,11 +20,9 @@ namespace
 
     Color32 toColor32(const Vec3 &c) noexcept
     {
-        const auto channel = [](float v)
-        {
-            return static_cast<std::uint8_t>(std::lround(std::clamp(v, 0.0F, 1.0F) * 255.0F));
-        };
-        return {channel(c.x), channel(c.y), channel(c.z), 255};
+        // 场景缓冲保存 sRGB 显示值；光照结果仍是线性光，写入前统一编码一次。
+        return {gamma::linearToSrgb8(c.x), gamma::linearToSrgb8(c.y),
+                gamma::linearToSrgb8(c.z), 255};
     }
 
     Vec3 multiply(const Vec3 &a, const Vec3 &b) noexcept
@@ -568,10 +567,12 @@ RenderStats drawScene(Framebuffer &framebuffer, const Scene &scene, const LightD
                                   const Color32 destination = framebuffer.pixel(fragment.x, fragment.y);
                                   const auto blendChannel = [alpha](std::uint8_t dst, float src)
                                   {
-                                      const float back = static_cast<float>(dst) / 255.0F;
-                                      const float mixed = back + (src - back) * alpha;
-                                      return static_cast<std::uint8_t>(
-                                          std::lround(std::clamp(mixed, 0.0F, 1.0F) * 255.0F));
+                                      // 帧缓冲是 sRGB 编码。先解码背景，再在线性光中按覆盖率混合，
+                                      // 最后编码回显示值，避免在半透明边缘产生非线性混色。
+                                      const float back = gamma::srgb8ToLinear(dst);
+                                      const float mixed =
+                                          back + (std::clamp(src, 0.0F, 1.0F) - back) * alpha;
+                                      return gamma::linearToSrgb8(mixed);
                                   };
                                   const Color32 blended{blendChannel(destination.r, color.x),
                                                         blendChannel(destination.g, color.y),

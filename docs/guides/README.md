@@ -9,6 +9,7 @@
 | 模块 | 类型 | 文档 | 一句话 |
 |---|---|---|---|
 | M1 数学 | 课程内容 | [M1-math-api.md](M1-math-api.md) | `Vec2/3/4`、`Mat4`、`lookAt`、`perspective`、点/方向/通用变换 |
+| Gamma / sRGB 色彩管线 | 课程内容 | [gamma-color-pipeline.md](gamma-color-pipeline.md) | `srgbToLinear`、`srgb8ToLinear`、`linearToSrgb`、`linearToSrgb8`；纹理解码、线性空间 Mipmap/光照/混合、最终 sRGB 编码（13 项测试） |
 | M2 图像/纹理 | 工具层 | [M2-image-texture-api.md](M2-image-texture-api.md) | `Image::load`、`Texture::sample/sampleBilinear/sampleFiltered`、Mipmap 链、UV 约定与 v 方向（已实现，26 项测试） |
 | M3 帧缓冲 | 课程内容 | [M3-framebuffer-api.md](M3-framebuffer-api.md) | 颜色缓冲 + 深度缓冲、`clear`、Z-Buffer `depthTestAndWrite` |
 | M4 窗口显示 | 工具层 | [M4-window-viewport-api.md](M4-window-viewport-api.md) | `Viewport` DPI 感知开窗、reshape、Esc、`present(Framebuffer)`（同尺寸 1:1 / 异尺寸双线性等比）、y 翻转 |
@@ -32,11 +33,13 @@
 | M22 射线生成与求交 | 课程内容 | [M22-ray-intersection-api.md](M22-ray-intersection-api.md) | `Ray`、`RayHit`、共用相机主射线、平面/球/三角形解析求交、`RayScene` BVH 最近命中与遮挡（已实现，97 项测试） |
 | M23 直接光照与硬阴影 | 课程内容 | [M23-direct-lighting-api.md](M23-direct-lighting-api.md) | `RaySurface`、`RayTextures`、基色贴图调制（层内双线性）、环境光 + Blinn–Phong 直接项、硬阴影射线、`traceRayDirectPath` 半透明 alpha 合成与离线 `ray_direct_preview`（已实现并整合，57 项测试） |
 | M24 一次镜面间接光 | 课程内容 | [M24-indirect-lighting-api.md](M24-indirect-lighting-api.md) | `reflectDirection`、`RayIndirectStats`、`shadeRayIndirect`、`renderRayIndirect`、一次镜面反弹复用 M23 直接光、透明主路径与离线 `ray_indirect_preview`（已实现并整合，38 项测试） |
-| 最终整合 | 工程集成 | [final-integration-api.md](final-integration-api.md) | `GalleryScene`、`SoftwareRenderer`、实时 Flat/Gouraud/Phong、交互光照/阴影/深度图、当前帧 CPU 光追、DPI 感知显示、动态分辨率、Mipmap/双线性/三线性过滤、小地图缩放、展台六档密度与 24 套 961 项测试（2026-12-31） |
+| 最终整合 | 工程集成 | [final-integration-api.md](final-integration-api.md) | `GalleryScene`、`SoftwareRenderer`、实时 Flat/Gouraud/Phong、交互光照/阴影/深度图、当前帧 CPU 光追、DPI 感知显示、动态分辨率、sRGB/Gamma 色彩管线、Mipmap/双线性/三线性过滤、小地图缩放、展台六档密度与 25 套 974 项测试（2026-12-31） |
 
 > M6–M24 已实现并核对签名；后续模块做到时各补一份。M7–M10 的阶段算法在 `src/render/`，跨阶段共享类型集中在 `src/render/PipelineTypes.h`；M13 的 `Lighting.*` 在独立的 `src/shading/`，M15 在其中追加 `shadePointShadowed`；M14 的 `LightDepthMap.*` 与 M15 的 `Shadow.*` 在 `src/shadow/`，前者生成光源深度图，后者做深度比较、偏置和可见性判断；M16 的 `Room.*` 与 M17 的 `EllipsePlinth.*`、M18 的 `StageProps.*` 与 `ExhibitLayout.*` 在 `src/geometry/`，都只生成或摆放普通 `Mesh`，不新增渲染管线；M18 的贴图调制接在 `src/main.cpp` 的演示绘制路径，复用 M12 采样器。M19 的 `CameraController.*` 在 `src/scene/`，不依赖窗口；`Viewport` 新增带 `FrameCallback` 的定时器重载，只把按键状态和重绘时机交给调用方，渲染算法不变。M20 的 `TourRoute.*` 与 `TourPlayer.*` 在 `src/nav/`，路线几何与播放时间轴都是纯 CPU，不操作相机或窗口；`Viewport` 追加路线脉冲采集与清零，M19 手动控制与 M18 渲染路径不变。M21 的 `Draw2D.*` 在 `src/core/draw/`、`Minimap.*` 在 `src/nav/`，只在 CPU 颜色缓冲上做二维裁剪、alpha 合成、线段/圆/填充与展厅俯视叠加，不写深度、不调用 OpenGL 绘图；`Viewport` 追加 `M` 键脉冲，`main.cpp` 在既有 `drawScene` 之后按开关叠图，M18–M20 三维路径不变。M22 的 `Ray.*`、`Intersect.*`、`RayScene.*` 在 `src/raytrace/`，提供共用相机主射线、解析求交与 BVH 最近命中/遮挡；它们是纯 CPU 离线库，不改 `showroom` 的窗口、渲染、相机或导航路径。M23 继续在 `src/raytrace/` 新增 `RayLighting.*`：`RayScene` 追加 `buildOpaque`，`RayTextures` 按网格/材质槽缓存基色贴图，`sampleRaySurface` 插值法线与 UV，`shadeRayDirect` 计算环境光、漫反射、Blinn–Phong 高光和硬阴影，`renderRayDirect` 离线逐像素出图；`ray_direct_preview` 是只读离线验证命令，M7–M21 光栅化、相机、路线、小地图与 `showroom` 实时路径不变。M24 继续在 `src/raytrace/` 新增 `RayIndirect.*`：`reflectDirection` 计算镜面方向，`shadeRayIndirect` 在 M23 直接项上按逐通道 `specular` 权重追加至多一条反射射线，反弹命中只调用一次 `shadeRayDirect`（不递归），miss 取背景，`renderRayIndirect` 与离线 `ray_indirect_preview` 逐像素出图并统计主/反弹命中与合计阴影；`showroom` 实时路径不变。测试源码按模块放在 `tests/<模块>/`，布局见 [tests/README.md](../../tests/README.md)。
 
 > **最终整合（2026-12-31）**：M1–M24 的阶段说明保留作开发历史，但“离线库未接入实时窗口”“窗口仍为 M21”“跳过半透明材质”“只做最近邻采样”等描述已不再代表当前交付。实时窗口由 `src/app/GalleryScene.*` 统一装配场景、`src/render/SoftwareRenderer.*` 绘制，已支持 Flat/Gouraud/Phong、阴影开关、主灯深度图查看、可移动主灯/挡光板、当前漫游帧 CPU 光追（直接光与一次镜面、完整半透明 alpha 合成）、展台密度六档、`F`/`G`/`H`/`V`/`P`/`I`/`Z`/`X` 交互、固定 129,600 像素预算交互帧到窗口原生分辨率的动态分辨率、DPI 感知且 1:1/双线性等比显示的窗口链路、纹理 Mipmap + 双线性/三线性过滤，以及等比缩放小地图。全部接口变化、运行方式与验证见 [final-integration-api.md](final-integration-api.md)；三组对照实验仍按约定保持为空。
+
+> **色彩管线更新（2026-12-31 后续）**：当前最终交付已接入 sRGB 解码/编码：`Texture` 的 RGB 在线性空间参与 Mipmap、光照与透明混合，写颜色缓冲和光追输出时统一编码回 sRGB；alpha 不做伽马转换。接口与验证见 [gamma-color-pipeline.md](gamma-color-pipeline.md) 与 [final-integration-api.md](final-integration-api.md)。M2/M12/M13/M23/M24 指南中“未做 gamma/最近邻原始值”的阶段表述仅代表对应历史阶段。
 
 ## 怎么用这些文档
 

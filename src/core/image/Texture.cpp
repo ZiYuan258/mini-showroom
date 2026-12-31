@@ -1,5 +1,7 @@
 #include "core/image/Texture.h"
 
+#include "core/color/Gamma.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -25,9 +27,10 @@ namespace
         const std::uint8_t *pixel =
             image.row(y) + static_cast<std::size_t>(x) * static_cast<std::size_t>(image.channels);
         Texel texel;
-        texel.r = static_cast<float>(pixel[0]) / 255.0F;
-        texel.g = (image.channels >= 2) ? static_cast<float>(pixel[1]) / 255.0F : texel.r;
-        texel.b = (image.channels >= 3) ? static_cast<float>(pixel[2]) / 255.0F : texel.r;
+        // 文件里的 RGB 是 sRGB 显示编码；解码成线性光后再进入光照与 Mipmap 过滤。
+        texel.r = gamma::srgb8ToLinear(pixel[0]);
+        texel.g = (image.channels >= 2) ? gamma::srgb8ToLinear(pixel[1]) : texel.r;
+        texel.b = (image.channels >= 3) ? gamma::srgb8ToLinear(pixel[2]) : texel.r;
         texel.a = (image.channels >= 4) ? static_cast<float>(pixel[3]) / 255.0F : 1.0F;
         return texel;
     }
@@ -118,14 +121,30 @@ void Texture::buildMipChain()
                 const int sx1 = std::min(x * 2 + 1, previous->width - 1);
                 for (int c = 0; c < next.channels; ++c)
                 {
-                    const unsigned int sum =
-                        row0[static_cast<std::size_t>(sx0) * previous->channels + c] +
-                        row0[static_cast<std::size_t>(sx1) * previous->channels + c] +
-                        row1[static_cast<std::size_t>(sx0) * previous->channels + c] +
-                        row1[static_cast<std::size_t>(sx1) * previous->channels + c];
+                    const std::size_t offset0x0 = static_cast<std::size_t>(sx0) * previous->channels + c;
+                    const std::size_t offset0x1 = static_cast<std::size_t>(sx1) * previous->channels + c;
+                    std::uint8_t result = 0;
+                    if (next.channels >= 4 && c == 3)
+                    {
+                        // alpha 是线性覆盖率，直接做平均，不能经过伽马曲线。
+                        const unsigned int sum = row0[offset0x0] + row0[offset0x1] + row1[offset0x0] +
+                                                 row1[offset0x1];
+                        result = static_cast<std::uint8_t>((sum + 2U) / 4U);
+                    }
+                    else
+                    {
+                        // 颜色平均必须在线性光上完成：先 sRGB→linear，再平均，最后编码回 8 位 sRGB
+                        // 以便 Mipmap 仍用紧凑的 Image 存储；采样时 decodeTexel 会再次解码。
+                        const float linearAverage =
+                            (gamma::srgb8ToLinear(row0[offset0x0]) +
+                             gamma::srgb8ToLinear(row0[offset0x1]) +
+                             gamma::srgb8ToLinear(row1[offset0x0]) +
+                             gamma::srgb8ToLinear(row1[offset0x1])) * 0.25F;
+                        result = gamma::linearToSrgb8(linearAverage);
+                    }
                     next.pixels[(static_cast<std::size_t>(y) * next.width + x) *
                                     next.channels +
-                                c] = static_cast<std::uint8_t>((sum + 2U) / 4U);
+                                c] = result;
                 }
             }
         }

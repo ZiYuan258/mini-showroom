@@ -10,7 +10,8 @@
 |---|---|
 | `src/main.cpp` | 窗口状态机：漫游/路线、调整目标、光照模式、阴影、深度图、光追快照、展台密度、动态分辨率与窗口标题 |
 | `src/app/GalleryScene.h/.cpp` | 唯一场景装配入口：房间（含 T1/T2 贴图）、展台、角座、挡光板、9 件展品、两盏灯、初始相机、光源相机；实时、光追快照、离线预览与冒烟测试共用 |
-| `src/render/SoftwareRenderer.h/.cpp` | 实时 CPU 软件渲染：`SceneTextures`、`ShadingMode`、`RenderOptions`、`RenderStats`、`drawScene`、`renderLightDepthView`；纹理采样使用 `Texture::sampleFiltered` |
+| `src/render/SoftwareRenderer.h/.cpp` | 实时 CPU 软件渲染：`SceneTextures`、`ShadingMode`、`RenderOptions`、`RenderStats`、`drawScene`、`renderLightDepthView`；纹理采样使用 `Texture::sampleFiltered`，输出经 `gamma::linearToSrgb8` |
+| `src/core/color/Gamma.h/.cpp` | sRGB 解码/编码、8 位量化与显示用编码查找表；详见 [gamma-color-pipeline.md](gamma-color-pipeline.md) |
 | `src/app/Viewport.h/.cpp` | 只负责 freeglut 开窗、DPI 感知/客户区跟踪、键鼠按住状态/脉冲、定时回调、标题刷新与显示 CPU 帧缓冲（同尺寸 1:1，异尺寸双线性等比） |
 | `src/raytrace/RayLighting.*`、`RayIndirect.*` | 当前场景的 CPU 光追：直接光、至多一次镜面反射、半透明 alpha 合成 |
 | `tests/final/final_smoke.cpp` | 跨模块集成冒烟、状态断言与性能基准（CMake 目标 `final_smoke_tests`，28 项） |
@@ -20,7 +21,7 @@
 - `bool buildGalleryScene(Scene &scene, const std::string &assetDirectory, std::string *error = nullptr)` 清空并装配默认展厅；失败返回 `false`。
 - `setGalleryPlinthDensity(Scene &scene, int preset)` 只替换 `plinth` 实例网格，不动灯光、挡光板或其他对象。六档由 `galleryPlinthSpecForPreset` 给出：24×6、32×8、48×10、64×12（默认）、96×16、128×24；默认 1,664 面。主程序在换档后重建光源深度图，下一次光追快照重建 `RayScene`。
 - `SceneTextures::load` 与 `RayTextures::load` 都加载全部 16 个材质贴图槽（对应 13 张不同图片）：9 件展品共 11 个模型材质槽（9 个不透明 JPG + 油灯玻璃/火焰 2 个 RGBA PNG），房间 5 个槽（地板使用 `floor_marble_tiles.jpg`，四面墙使用 `wall_stone_slates.jpg`；天花板不绑定场景贴图）。按网格/材质槽索引缓存。`SceneTextures::translucentMaterials == 2`；`RayTextures::translucentSkipped` 仅为兼容旧输出恒为 0。
-- `Texture` 在 `Image` 加载后构建完整 Mipmap 链（每级 2×2 盒式平均，直到 1×1）；`sampleBilinear(u,v,lod)` 在单层内做双线性，`sampleFiltered(u,v,ddx,ddy)` 由最大 UV 变化率计算 LOD 并在相邻两级间按小数 LOD 三线性混合，越界层自动钳制；最近邻 `sample` 保留给 M12 基础测试。实时渲染的 `SoftwareRenderer` 从 `Fragment::texCoordDdx/texCoordDdy` 取得屏幕空间 UV 导数；光追表面采样使用 `sampleBilinear(lod=0)`，不依赖 Mipmap 选择。
+- `Texture` 在 `Image` 加载后把 RGB **解码为线性光**（alpha 保持原字节/255），并构建完整 Mipmap 链（每级 2×2 盒式平均，RGB 在线性空间平均后用 `linearToSrgb8` 存回 sRGB 字节，直到 1×1）；`sampleBilinear(u,v,lod)` 在单层内做双线性，`sampleFiltered(u,v,ddx,ddy)` 由最大 UV 变化率计算 LOD 并在相邻两级间按小数 LOD 三线性混合，越界层自动钳制；返回的 `Texel.rgb` 都是线性值，最近邻 `sample` 保留给 M12 基础测试。实时渲染的 `SoftwareRenderer` 从 `Fragment::texCoordDdx/texCoordDdy` 取得屏幕空间 UV 导数；光追表面采样使用 `sampleBilinear(lod=0)`，不依赖 Mipmap 选择。
 - `RoomSpec` 增加 `floorTileSize = 2.0F`（地板/天花板）与 `wallTileSize = 2.5F`（四面墙）；`makeRoomMesh` 为所有顶点生成 UV。`GalleryScene` 把 `floor_marble_tiles.jpg` 绑定到地板、`wall_stone_slates.jpg` 绑定到四面墙（T1 接影面 / T2 观察面）。
 
 ## 3. 实时软件渲染器
@@ -46,6 +47,12 @@ bool renderLightDepthView(Framebuffer &framebuffer, const LightDepthMap &map,
 - **阴影**：`ShadowBinding` 新增 `lightViewProjection` 与 `hasLightViewProjection`；渲染前调用 `prepareShadowBinding` 填充灯相机宽高比并缓存 `projection * view`，逐片元使用 `shadowVisibilityPrepared`，结果与旧 `shadowVisibility` 等价。`prepareShadowBinding` 后可直接传给 `shadePointShadowed`。
 - **半透明 pass**：`opacity < 1`（或玻璃/火焰贴图）的材质组按质心到相机距离从远到近排序，逐片元 alpha 混合，不写深度；不透明 pass 先完成。因此油灯玻璃与火焰不再被跳过。
 - 深度图视图 `renderLightDepthView` 只写颜色、不写深度，按地图宽高比居中显示，暗=近、亮=远；`L` 在主程序中切换实时彩色/深度图。
+
+### 3.1 Gamma / sRGB 色彩管线（2026-12-31 后续）
+
+- `gamma::srgbToLinear(float)`、`gamma::srgb8ToLinear(std::uint8_t)`、`gamma::linearToSrgb(float)`、`gamma::linearToSrgb8(float)` 实现 IEC 61966-2-1 传递函数（解码阈值 0.04045、编码阈值 0.0031308、斜率 12.92、指数 2.4）；非有限输入返回 0，越界先钳制。
+- 颜色空间约定：图像文件与 UI/调试颜色按 sRGB 显示值解释；`Scene` 的材质/灯光/背景字段按线性 RGB 解释；纹理 RGB 在 `Texture` 构造时解码，alpha 不参与伽马转换；所有光照、阴影、间接光与透明 alpha 混合在线性空间完成，仅最终写颜色缓冲/光追输出时编码一次。
+- `SoftwareRenderer` 的 `toColor32` 与半透明 pass 使用 `linearToSrgb8` 写输出；透明混合先把目标 `Color32` 用 `srgb8ToLinear` 解码，再计算 `back + (src - back) * alpha`。`RayLighting`/`RayIndirect` 的 `toChannel` 与 `main.cpp` 清屏背景同样编码；`gamma::linearToSrgb8` 用 4096 段预计算表加线性插值避免逐片元 `pow`，`srgb8ToLinear` 用 256 项解码表。UI、小地图、光源深度图不经过 Gamma。
 
 ## 4. 输入与状态
 
@@ -93,9 +100,10 @@ cmake --build --preset debug
 .\build\debug\showroom.exe
 ```
 
-- 2026-12-31 实测：Debug 与 Release 均构建成功；24 套测试（23 套原单元测试 + `final_smoke_tests` 28 项）合计 **961 项全部通过**。各套目标项数：13 / 26 / 32 / 51 / 39 / 49 / 94 / 61 / 34 / 30 / 24 / 23 / 24 / 18 / 23 / 23 / 25 / 33 / 57 / 62 / 97 / 57 / 38 / 28（按 `tests/README.md` 顺序）。增长来自 `image_tests`（Mipmap/双线性/三线性过滤）、`room_tests`（逐面 UV）、`minimap_tests`（动态分辨率面板+挡光板中心）、`ray_lighting_tests`（半透明光追+层内双线性）。
+- 2026-12-31 实测：Debug 与 Release 均构建成功；25 套测试（24 套原有单元/冒烟测试 + `gamma_tests` 13 项）合计 **974 项全部通过**，两侧各 974 项 `[PASS]`、0 失败。各套目标项数：13 / 13 / 26 / 32 / 51 / 39 / 49 / 94 / 61 / 34 / 30 / 24 / 23 / 24 / 18 / 23 / 23 / 25 / 33 / 57 / 62 / 97 / 57 / 38 / 28（按 `tests/README.md` 顺序）。增长来自 `gamma_tests`（sRGB 传递函数/量化/LUT/线性 Mipmap 与双线性）、`image_tests`（sRGB 解码后的期望值）、`ray_lighting_tests` 与 `ray_indirect_tests`（sRGB 输出期望）。
 - 桌面实际启动 Release 窗口验证（Windows 150% DPI）：初始窗口 bounds 1444×857、客户区 1440×810；初始细化帧文字/纹理清晰，按住 `W` 移动时低分辨率帧（480×270）经双线性放大且画面与小地图物理尺寸稳定，松开后自动细化到原生分辨率；`X` 后标题变为 `plinth 96x16`；`P` 进入 `CPU Ray 320x240 (16:9 view)`，4:3 画布在窗口内等比居中（左右黑边、画布内上下黑边），`I` 在 `Direct + 1-bounce Indirect` 与 `Direct Only` 间切换，`P` 返回实时；`Esc` 正常关闭。
-- Release 性能基准（本机当前构建）：960×540 含阴影 Phong 111.3 ms/帧、Gouraud 42.6 ms/帧、Flat 36.3 ms/帧；640×360 Phong 54.0 ms、480×270 Phong 34.8 ms、320×180 Phong 19.8 ms；960×540 关闭阴影 Phong 100.9 ms/帧。此数字含 Mipmap/过滤开销，旧 87/35/32/27 ms 属此前版本。
+- Release 性能基准（本机当前构建，含阴影、Mipmap/过滤与 sRGB 编码）：960×540 Phong 133.2 ms/帧、Gouraud 49.2 ms/帧、Flat 43.4 ms/帧；640×360 Phong 64.5 ms、480×270 Phong 40.0 ms、320×180 Phong 22.4 ms；960×540 关闭阴影 Phong 125.0 ms/帧。加编码 LUT 前 Phong/Gouraud/Flat 为 150.3 / 75.0 / 54.6 ms；更早无 Gamma 的 111.3 / 42.6 / 36.3 ms 与 480×270 34.8 ms 均仅作历史对比。
+- 桌面实际运行 Release（150% DPI）：初始实时画面与光追视图不再过曝/发灰；`P` 进入光追后直接/间接视图均按 sRGB 输出，`I` 切换，`P` 返回实时，`Esc` 正常退出。UI、小地图与深度图颜色语义未改变。
 - 三组对照实验仍为空目录；无鼠标视角控制，全部操作由键盘完成。
 
 ## 8. 自测问题
@@ -111,3 +119,7 @@ cmake --build --preset debug
 9. 如果 480×270 交互帧仍用 Windows/GL 最近邻放大，边缘和远处纹理分别会出现什么问题？为什么现在按比例放大同时不会变形？
 10. 光追路径为何用 `sampleBilinear(lod=0)` 而不是完整的 `sampleFiltered`？
 11. `Texture::sample` 最近邻为何保留？它与实时管线当前使用的 `sampleFiltered` 有哪些语义差异？
+12. 为什么贴图字节必须解码为线性值才能参与光照和透明混合？alpha 为什么不做 sRGB 解码？
+13. 为什么 Mipmap 的 RGB 平均必须在线性空间做？0 与 255 的 2×2 平均在 sRGB 空间直接平均会得到什么，正确显示值应是多少？
+14. 场景材质的 `diffuse`、灯光颜色、`scene.background` 与贴图 RGB 在 Gamma 约定上有什么不同？哪些数据只做显示值直写？
+15. 实时透明 pass 中目标帧缓冲为什么要先解码再混合？`linearToSrgb8` 的 4096 段表与精确 `linearToSrgb` 的关系是什么？

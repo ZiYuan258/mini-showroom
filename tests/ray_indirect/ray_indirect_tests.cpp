@@ -412,11 +412,11 @@ int runRayIndirectTests()
             for (int x = 0; x < 2; ++x)
             {
                 const Color32 pixel = frame.pixel(x, y);
-                pixelsOk = pixelsOk && pixel.r == 26 && pixel.g == 26 && pixel.b == 19 &&
+                pixelsOk = pixelsOk && pixel.r == 89 && pixel.g == 89 && pixel.b == 77 &&
                            pixel.a == 255;
             }
         }
-        check(pixelsOk, "four pixels contain rounded weight-tinted background reflection");
+        check(pixelsOk, "four pixels contain sRGB-encoded weight-tinted background reflection");
 
         Framebuffer directFrame(2, 2);
         renderRayDirect(scene, geometry, textures, directFrame, true);
