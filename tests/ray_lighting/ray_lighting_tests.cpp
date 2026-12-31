@@ -216,10 +216,10 @@ int runRayLightingTests()
 
         Image image = Image::load(kElephantTexture);
         Texture reference(std::move(image));
-        const Texel texel = reference.sample(surface.u, surface.v);
+        const Texel texel = reference.sampleBilinear(surface.u, surface.v, 0.0F);
         const Vec3 expectedDiffuse{0.5F * texel.r, 0.5F * texel.g, 0.5F * texel.b};
         check(nearVec3(surface.diffuse, expectedDiffuse, 2.0e-4F),
-              "diffuse color is multiplied by the nearest sampled texel");
+              "diffuse color is multiplied by the bilinearly sampled texel");
 
         RayTextures emptyTextures;
         check(sampleRaySurface(scene, ray, hit, emptyTextures, surface) &&
@@ -562,7 +562,7 @@ int runRayLightingTests()
         float expectedAlpha = 0.0F;
         if (loadedGlass != nullptr)
         {
-            const Texel texel = loadedGlass->sample(glassSurface.u, glassSurface.v);
+            const Texel texel = loadedGlass->sampleBilinear(glassSurface.u, glassSurface.v, 0.0F);
             expectedAlpha = 0.5F * texel.a;
         }
         check(glassHitOk && loadedGlass != nullptr && glassSurface.alpha > 0.0F &&

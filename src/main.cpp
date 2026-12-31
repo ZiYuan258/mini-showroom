@@ -23,9 +23,11 @@ namespace
 {
     constexpr int kWidth = 960;
     constexpr int kHeight = 540;
-    // 漫游连续移动时先按低分辨率渲染以保证操作反馈，停稳后在下一拍自动细化到 960×540。
+    // 漫游连续移动时按约 480×270（与窗口同宽高比）渲染以保证操作反馈，
+    // 停稳后在下一拍自动细化到窗口的实际物理像素尺寸。
     constexpr int kInteractiveWidth = 480;
     constexpr int kInteractiveHeight = 270;
+    constexpr int kInteractivePixelBudget = kInteractiveWidth * kInteractiveHeight;
     constexpr int kShadowSize = 1024;
     // 任务书给出的 CPU 光追对照分辨率约 320×240。实时相机投影是 16:9，
     // 为不改变相机位置/投影参数，光追有效画面保持 320×180 并居中放进
@@ -157,14 +159,10 @@ int main()
     LightDepthMap shadowMap = renderLightDepthMap(scene, lightCamera, kShadowSize, kShadowSize);
 
     Framebuffer framebuffer(kWidth, kHeight);
-    framebuffer.clear(toColor32(scene.background));
     RenderOptions renderOptions{};
     renderOptions.shading = ShadingMode::Phong;
     renderOptions.shadowsEnabled = true;
-    RenderStats renderStats = drawScene(framebuffer, scene, shadowMap, lightCamera, textures, renderOptions);
-    if (showMinimap)
-        drawGalleryMinimap(framebuffer, cameraController.pose(), tourMode,
-                           tourPlayer.currentStop(), Vec2{bafflePosition.x, bafflePosition.z});
+    RenderStats renderStats{};
 
     AdjustTarget adjustTarget = AdjustTarget::Camera;
     ShadingMode shading = ShadingMode::Phong;
@@ -177,7 +175,7 @@ int main()
 
     RayScene rayGeometry;
     RayTextures rayTextures;
-    std::size_t renderedFrames = 1;
+    std::size_t renderedFrames = 0;
 
     const auto currentTitle = [&]() -> std::string {
         std::string title = "Mini 3D Showroom";
@@ -209,13 +207,33 @@ int main()
         return title;
     };
 
+    Viewport viewport(kWidth, kHeight, currentTitle());
+    int lastWindowWidth = viewport.width();
+    int lastWindowHeight = viewport.height();
+
     const auto renderRealtime = [&](bool interactive) {
-        // 光源深度图视图本身是静态放大显示，不参与动态分辨率。
+        // 帧缓冲尺寸跟随窗口实际物理像素。连续移动时按同宽高比降到约
+        // 480×270（固定像素预算），停稳后恢复为窗口原生分辨率并由 present()
+        // 在需要时用双线性过滤放大；光源深度图视图保持原生分辨率。
         const bool lowResolution = interactive && !showLightDepth;
-        const int targetWidth = lowResolution ? kInteractiveWidth : kWidth;
-        const int targetHeight = lowResolution ? kInteractiveHeight : kHeight;
+        int targetWidth = viewport.width();
+        int targetHeight = viewport.height();
+        if (lowResolution)
+        {
+            const float aspect = static_cast<float>(targetWidth) / static_cast<float>(targetHeight);
+            const int lowHeight = std::max(2, static_cast<int>(std::lround(
+                                                 std::sqrt(static_cast<float>(kInteractivePixelBudget) /
+                                                           aspect))));
+            const int lowWidth = std::max(2, static_cast<int>(std::lround(lowHeight * aspect)));
+            if (lowWidth <= targetWidth && lowHeight <= targetHeight)
+            {
+                targetWidth = lowWidth;
+                targetHeight = lowHeight;
+            }
+        }
         if (framebuffer.width() != targetWidth || framebuffer.height() != targetHeight)
             framebuffer.resize(targetWidth, targetHeight);
+        scene.camera.setAspectFromSize(targetWidth, targetHeight);
 
         if (showLightDepth)
         {
@@ -239,8 +257,11 @@ int main()
         const auto start = std::chrono::steady_clock::now();
         Framebuffer rayFrame(kRayActiveWidth, kRayActiveHeight);
         RayIndirectStats rayStats{};
+        const float realtimeAspect = scene.camera.aspect;
+        scene.camera.setAspectFromSize(kRayActiveWidth, kRayActiveHeight);
         const bool ok = renderRayIndirect(scene, rayGeometry, rayTextures, rayFrame,
                                           shadowsEnabled, indirectEnabled, &rayStats);
+        scene.camera.aspect = realtimeAspect;
         if (!ok)
         {
             std::fprintf(stderr, "CPU ray snapshot failed (framebuffer or ray scene invalid).\n");
@@ -308,18 +329,24 @@ int main()
                 galleryPlinthSpecForPreset(plinthDensityPreset).radialSegments,
                 galleryPlinthSpecForPreset(plinthDensityPreset).heightSegments);
     std::printf("When adjust target is Key Light or Baffle: W/A/S/D move it, Q/E raise/lower the light, R restores its home position. The shadow map is rebuilt after every move.\n");
-    std::printf("Adaptive render: 480x270 while moving for responsiveness, then refined to 960x540 when the camera/object stops.\n");
-
-    Viewport viewport(kWidth, kHeight, currentTitle());
+    std::printf("Window: %dx%d physical pixels (DPI aware); display 1:1 at native size, bilinear aspect-fit when scaled. Adaptive render: about 480x270 (same aspect) while moving, native window pixels when still.\n",
+                viewport.width(), viewport.height());
     const auto renderFrame = [&](float deltaSeconds, const RoamInput &input) -> bool {
+        const bool windowResized = viewport.width() != lastWindowWidth ||
+                                   viewport.height() != lastWindowHeight;
+        if (windowResized)
+        {
+            lastWindowWidth = viewport.width();
+            lastWindowHeight = viewport.height();
+            std::printf("Window resized to %dx%d physical pixels.\n", lastWindowWidth, lastWindowHeight);
+        }
+
         if (input.rayViewToggle)
         {
             if (rayMode)
             {
                 rayMode = false;
                 refinePending = false;
-                if (framebuffer.width() != kWidth || framebuffer.height() != kHeight)
-                    framebuffer.resize(kWidth, kHeight);
                 renderRealtime(false);
                 ++renderedFrames;
                 viewport.setTitle(currentTitle());
@@ -347,10 +374,10 @@ int main()
                 return true;
             }
             // 光追视图使用进入瞬间的相机与场景状态；冻结漫游/巡游，直到按 P 返回。
-            return false;
+            return windowResized;
         }
 
-        bool changed = false;
+        bool changed = windowResized;
         bool geometryChanged = false;
         bool continuousMotion = false;
 
@@ -549,6 +576,8 @@ int main()
         return true;
     };
 
+    renderRealtime(false);
+    ++renderedFrames;
     viewport.run(framebuffer, renderFrame);
 
     std::printf("Mini 3D Showroom closed after %zu rendered frames.\n", renderedFrames);

@@ -3,6 +3,8 @@
 > 返回 [接口文档索引](README.md) ｜ 背景与实现笔记见教学工作区 `pbl/plan/modules/M18-gallery-layout.md`
 >
 > **状态：已实现并验收（2026-12-30）。** 本层在 `src/geometry/StageProps.h/.cpp` 中用程序生成四角方座与挡光板，在 `src/geometry/ExhibitLayout.h/.cpp` 中计算模型包围盒、把模型底面中心吸附到锚点的变换，并登记 9 个展位；`src/main.cpp` 把道具、9 件真实 OBJ 与它们的基色贴图接入同一套渲染管线。新增 `tests/exhibit/` 的 25 项测试；实际运行 `exhibit_tests` **25 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0），十七套测试合计 **577 项**全过。`showroom.exe` 当前窗口标题为 `Mini 3D Showroom - M18 - Gallery Layout`。
+>
+> **最终整合说明（2026-12-31）**：下文关于 `main.cpp` 跳过半透明材质、使用最近邻 `sample` 的描述属于 M18 阶段；当前由 `src/render/SoftwareRenderer.*` 统一以 `sampleFiltered`（Mipmap 三线性）渲染全部不透明/半透明材质，场景由 `src/app/GalleryScene.*` 装配。见 [final-integration-api.md](final-integration-api.md)。
 
 ## 1. 文件与角色
 

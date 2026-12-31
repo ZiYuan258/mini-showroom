@@ -235,6 +235,29 @@ std::size_t rasterizeTriangle(const ScreenTriangle &triangle, int viewportWidth,
                                        c2 * a2.texCoord.x),
                     static_cast<float>(c0 * a0.texCoord.y + c1 * a1.texCoord.y +
                                        c2 * a2.texCoord.y)};
+
+                // 透视校正 UV 的屏幕空间偏导。对 w_i = (e_i/area)/clip.w，
+                // c_i = w_i / sum(w)，于是 dUV = (sum(dw_i*UV_i) - UV*sum(dw_i)) / sum(w)。
+                // e_i 对像素中心 x/y 的偏导是常数；W 轴与 Y 轴分别沿用同一组系数。
+                const double invArea = 1.0 / area;
+                const double dw0dx = (by - cy) * invArea * invW0;
+                const double dw1dx = (cy - ay) * invArea * invW1;
+                const double dw2dx = (ay - by) * invArea * invW2;
+                const double dw0dy = (cx - bx) * invArea * invW0;
+                const double dw1dy = (ax - cx) * invArea * invW1;
+                const double dw2dy = (bx - ax) * invArea * invW2;
+                const double dsumDx = dw0dx + dw1dx + dw2dx;
+                const double dsumDy = dw0dy + dw1dy + dw2dy;
+                const double duDx = dw0dx * a0.texCoord.x + dw1dx * a1.texCoord.x +
+                                    dw2dx * a2.texCoord.x - f.texCoord.x * dsumDx;
+                const double dvDx = dw0dx * a0.texCoord.y + dw1dx * a1.texCoord.y +
+                                    dw2dx * a2.texCoord.y - f.texCoord.y * dsumDx;
+                const double duDy = dw0dy * a0.texCoord.x + dw1dy * a1.texCoord.x +
+                                    dw2dy * a2.texCoord.x - f.texCoord.x * dsumDy;
+                const double dvDy = dw0dy * a0.texCoord.y + dw1dy * a1.texCoord.y +
+                                    dw2dy * a2.texCoord.y - f.texCoord.y * dsumDy;
+                f.texCoordDdx = {static_cast<float>(duDx / sum), static_cast<float>(dvDx / sum)};
+                f.texCoordDdy = {static_cast<float>(duDy / sum), static_cast<float>(dvDy / sum)};
             }
 
             emitFragment(f); // 发射片元

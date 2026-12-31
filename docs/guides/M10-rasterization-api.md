@@ -3,6 +3,8 @@
 > 返回 [接口文档索引](README.md) ｜ 背景与实现笔记见教学工作区 `pbl/plan/modules/M10-rasterization.md`
 >
 > **状态：已实现（2026-12-29）。** 源码为 `src/render/Raster.h` / `Raster.cpp`，`Raster.cpp` 编入 `showroom_core`；`tests/raster/raster_main.cpp` + `tests/raster/raster_tests.cpp` 是 `raster_tests` 目标。实际运行 `raster_tests` **34 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；M10 验收时九套测试合计 392 项全过，当时的 `showroom.exe` 是填充三角形演示；当前版本已进入 M14，见 [M14 接口说明](M14-light-depth-map-api.md)。**本层只把屏幕三角形变成像素片元；不裁剪、不剔除背面、不写 `Framebuffer`、不比较深度。** 深度消隐留给 M11。
+>
+> **最终整合补充（2026-12-31）**：`Fragment` 新增 `texCoordDdx`、`texCoordDdy`（像素步进一个屏幕 x/y 时的透视校正 UV 变化，按三角形成对传入的屏幕空间差分系数计算）；渲染器据此选择 Mipmap LOD，不必在采样器里重建屏幕邻接。`rasterizeTriangle` 另保留可选只读深度缓冲参数用于 Early-Z。详见 [final-integration-api.md](final-integration-api.md)。
 
 ## 1. 文件与类型
 

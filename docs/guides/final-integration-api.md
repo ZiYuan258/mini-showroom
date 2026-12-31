@@ -10,8 +10,8 @@
 |---|---|
 | `src/main.cpp` | 窗口状态机：漫游/路线、调整目标、光照模式、阴影、深度图、光追快照、展台密度、动态分辨率与窗口标题 |
 | `src/app/GalleryScene.h/.cpp` | 唯一场景装配入口：房间（含 T1/T2 贴图）、展台、角座、挡光板、9 件展品、两盏灯、初始相机、光源相机；实时、光追快照、离线预览与冒烟测试共用 |
-| `src/render/SoftwareRenderer.h/.cpp` | 实时 CPU 软件渲染：`SceneTextures`、`ShadingMode`、`RenderOptions`、`RenderStats`、`drawScene`、`renderLightDepthView` |
-| `src/app/Viewport.h/.cpp` | 只负责 freeglut 开窗、键鼠按住状态/脉冲、定时回调、标题刷新与显示 CPU 帧缓冲 |
+| `src/render/SoftwareRenderer.h/.cpp` | 实时 CPU 软件渲染：`SceneTextures`、`ShadingMode`、`RenderOptions`、`RenderStats`、`drawScene`、`renderLightDepthView`；纹理采样使用 `Texture::sampleFiltered` |
+| `src/app/Viewport.h/.cpp` | 只负责 freeglut 开窗、DPI 感知/客户区跟踪、键鼠按住状态/脉冲、定时回调、标题刷新与显示 CPU 帧缓冲（同尺寸 1:1，异尺寸双线性等比） |
 | `src/raytrace/RayLighting.*`、`RayIndirect.*` | 当前场景的 CPU 光追：直接光、至多一次镜面反射、半透明 alpha 合成 |
 | `tests/final/final_smoke.cpp` | 跨模块集成冒烟、状态断言与性能基准（CMake 目标 `final_smoke_tests`，28 项） |
 
@@ -20,6 +20,7 @@
 - `bool buildGalleryScene(Scene &scene, const std::string &assetDirectory, std::string *error = nullptr)` 清空并装配默认展厅；失败返回 `false`。
 - `setGalleryPlinthDensity(Scene &scene, int preset)` 只替换 `plinth` 实例网格，不动灯光、挡光板或其他对象。六档由 `galleryPlinthSpecForPreset` 给出：24×6、32×8、48×10、64×12（默认）、96×16、128×24；默认 1,664 面。主程序在换档后重建光源深度图，下一次光追快照重建 `RayScene`。
 - `SceneTextures::load` 与 `RayTextures::load` 都加载全部 16 个材质贴图槽（对应 13 张不同图片）：9 件展品共 11 个模型材质槽（9 个不透明 JPG + 油灯玻璃/火焰 2 个 RGBA PNG），房间 5 个槽（地板使用 `floor_marble_tiles.jpg`，四面墙使用 `wall_stone_slates.jpg`；天花板不绑定场景贴图）。按网格/材质槽索引缓存。`SceneTextures::translucentMaterials == 2`；`RayTextures::translucentSkipped` 仅为兼容旧输出恒为 0。
+- `Texture` 在 `Image` 加载后构建完整 Mipmap 链（每级 2×2 盒式平均，直到 1×1）；`sampleBilinear(u,v,lod)` 在单层内做双线性，`sampleFiltered(u,v,ddx,ddy)` 由最大 UV 变化率计算 LOD 并在相邻两级间按小数 LOD 三线性混合，越界层自动钳制；最近邻 `sample` 保留给 M12 基础测试。实时渲染的 `SoftwareRenderer` 从 `Fragment::texCoordDdx/texCoordDdy` 取得屏幕空间 UV 导数；光追表面采样使用 `sampleBilinear(lod=0)`，不依赖 Mipmap 选择。
 - `RoomSpec` 增加 `floorTileSize = 2.0F`（地板/天花板）与 `wallTileSize = 2.5F`（四面墙）；`makeRoomMesh` 为所有顶点生成 UV。`GalleryScene` 把 `floor_marble_tiles.jpg` 绑定到地板、`wall_stone_slates.jpg` 绑定到四面墙（T1 接影面 / T2 观察面）。
 
 ## 3. 实时软件渲染器
@@ -41,6 +42,7 @@ bool renderLightDepthView(Framebuffer &framebuffer, const LightDepthMap &map,
 - 几何管线仍为 M7 变换 → M8 六平面裁剪（完全在视景体内的三角形走快速路径）→ M9 背面剔除 → M10 光栅化 → M13/M15 光照阴影 → M11 深度。
 - **Early-Z**：`rasterizeTriangle(..., const float *depthBuffer = nullptr)` 新增可选只读深度缓冲；非空时，覆盖像素先比较 NDC 深度，失败者不插值属性、不调用回调。回调仍用 `Framebuffer::depthTestAndWrite` 做最终写入。
 - **Flat**：每个三角形在质心算一次光；**Gouraud**：每顶点算光、片元透视插值颜色；**Phong**：逐片元插值法向/UV 并着色。三种模式共用同一背面剔除、阴影与贴图逻辑。
+- **纹理过滤（2026-12-31 后续）**：`Raster` 在片元中给出透视校正 UV 及其屏幕空间偏导 `texCoordDdx/texCoordDdy`；不透明与半透明 pass 都调用 `Texture::sampleFiltered` 完成 Mipmap LOD 选择与三线性混合，消除远处地板/墙面因 2048×2048 贴图在单像素内大量 texel 压缩产生的闪烁与摩尔纹。Flat/Gouraud 仍采样贴图（颜色插值方式不变）。`Texture::sample` 最近邻路径保持不变，仅由旧 M12 测试与对照调用。
 - **阴影**：`ShadowBinding` 新增 `lightViewProjection` 与 `hasLightViewProjection`；渲染前调用 `prepareShadowBinding` 填充灯相机宽高比并缓存 `projection * view`，逐片元使用 `shadowVisibilityPrepared`，结果与旧 `shadowVisibility` 等价。`prepareShadowBinding` 后可直接传给 `shadePointShadowed`。
 - **半透明 pass**：`opacity < 1`（或玻璃/火焰贴图）的材质组按质心到相机距离从远到近排序，逐片元 alpha 混合，不写深度；不透明 pass 先完成。因此油灯玻璃与火焰不再被跳过。
 - 深度图视图 `renderLightDepthView` 只写颜色、不写深度，按地图宽高比居中显示，暗=近、亮=远；`L` 在主程序中切换实时彩色/深度图。
@@ -64,10 +66,12 @@ bool renderLightDepthView(Framebuffer &framebuffer, const LightDepthMap &map,
 
 `R` 的行为取决于调整目标：相机 → 初始机位（路线模式回第 1 站并暂停）；主灯/挡光板 → 恢复各自初始位置。调整主灯/挡光板时 `W/A/S/D/Q/E` 移动选中对象，位置变化触发主灯相机、1024×1024 深度图与阴影绑定重建。
 
-## 5. 动态分辨率与二维界面
+## 5. 显示链路、动态分辨率与二维界面
 
-- 交互/连续调整时实时帧缓冲为 **480×270**，停稳后的下一拍自动细化为 **960×540**；窗口显示层按最近邻铺满窗口，因此空间尺寸不变。
-- 小地图布局 `makeGalleryMinimapLayout(width,height)` 以 `kMinimapPanelSize=236` 为上限并按帧缓冲短边等比缩放（`uiScale = min(width,height)/540`，面板/绘图区/线宽/点半径均随之缩放）；480×270 与 960×540 两档在屏幕上的面板占比一致，修复低分辨率帧小地图被放大遮挡右半屏的问题。
+- **DPI 感知与原生像素**：Windows 下 `Viewport` 在开窗前声明 DPI 感知，初始窗口客户区按系统 DPI 将逻辑 960×540 换算为物理像素（150% 缩放为 1440×810），不再由 Windows 对整窗做位图拉伸。`glutReshapeFunc` 同步 `m_width/m_height`，`width()/height()` 返回当前客户区尺寸。窗口标题、键鼠与定时器语义不变。
+- **`present()` 显示策略**：CPU 像素先自下而上翻转；若帧缓冲尺寸与客户区完全相同，直接 `glDrawPixels` 1:1 输出（不发生最近邻放大）。若尺寸不同（低分辨率交互帧、320×240 光追画布、用户拖动窗口），将帧缓冲作为 RGBA 矩形纹理上传，用 `GL_LINEAR` 过滤和 `GL_CLAMP_TO_EDGE` 绘制等比居中的矩形、周围清黑，绝不拉伸变形。光追 320×240 的 4:3 画布与 16:9 的 320×180 有效区各有自己的比例，因此在窗口内先按 4:3 居中、内部上下 30 行保持黑边。
+- **动态分辨率**：交互/连续调整（漫游/路线/灯光或挡光板移动）时按固定 **129,600 像素预算**与当前窗口纵横比选择低分辨率帧（16:9 为 **480×270**）；停稳后的下一拍自动细化到当前窗口原生物理分辨率（1440×810 或 960×540）。窗口尺寸变化也会触发重算与重绘。光追成片、光源深度图视图不参与降采样；光追期间冻结实时输入。
+- 小地图布局 `makeGalleryMinimapLayout(width,height)` 以 `kMinimapPanelSize=236` 为上限并按帧缓冲短边等比缩放（`uiScale = min(width,height)/540`，面板/绘图区/线宽/点半径均随之缩放）；480×270（逻辑 UI 118×118，经 2 倍双线性显示后物理尺寸不变）、960×540/1440×810 各档在屏幕上的面板占比一致，修复低分辨率帧小地图被放大遮挡右半屏的问题。
 - `drawGalleryMinimap(framebuffer, camera, tourActive, activeStop, baffleCenter)` 第 5 参为当前挡光板中心，紫色标记随移动更新；旧四参重载保留固定初始位置供历史测试使用。
 - 窗口层只显示 CPU 帧缓冲；操作提示在启动时打印到控制台，没有 F1 帮助叠字。
 
@@ -89,9 +93,9 @@ cmake --build --preset debug
 .\build\debug\showroom.exe
 ```
 
-- 2026-12-31 实测：Debug 与 Release 均构建成功；24 套测试（23 套原单元测试 + `final_smoke_tests` 28 项）合计 **942 项全部通过**。`final_smoke_tests` 覆盖 16 个贴图槽/2 个透明材质槽、三种光照与阴影开关、深度图、灯/挡板移动后阴影重建、动态分辨率/小地图缩放与挡板标记、展台六档密度面数、320×240 画布黑边、直接/间接差异与透明光追一致性。
-- 桌面实际启动 Release 窗口验证：初始标题 `Mini 3D Showroom | Phong | shadows ON | Free Roam | adjust: Camera | plinth 64x12`；`W` 漫游时小地图随 480×270 帧等比缩小而非放大遮挡；`X` 后标题变为 `plinth 96x16`；`P` 进入 `CPU Ray 320x240 (16:9 view)` 光追视图，`I` 在 `Direct + 1-bounce Indirect` 与 `Direct Only` 间切换，`P` 返回实时。
-- Release 性能基准（960×540、含阴影）：Phong ≈87 ms/帧、Gouraud ≈35 ms/帧、Flat ≈32 ms/帧；480×270 交互分辨率 Phong ≈27 ms/帧（约 37 fps）。
+- 2026-12-31 实测：Debug 与 Release 均构建成功；24 套测试（23 套原单元测试 + `final_smoke_tests` 28 项）合计 **961 项全部通过**。各套目标项数：13 / 26 / 32 / 51 / 39 / 49 / 94 / 61 / 34 / 30 / 24 / 23 / 24 / 18 / 23 / 23 / 25 / 33 / 57 / 62 / 97 / 57 / 38 / 28（按 `tests/README.md` 顺序）。增长来自 `image_tests`（Mipmap/双线性/三线性过滤）、`room_tests`（逐面 UV）、`minimap_tests`（动态分辨率面板+挡光板中心）、`ray_lighting_tests`（半透明光追+层内双线性）。
+- 桌面实际启动 Release 窗口验证（Windows 150% DPI）：初始窗口 bounds 1444×857、客户区 1440×810；初始细化帧文字/纹理清晰，按住 `W` 移动时低分辨率帧（480×270）经双线性放大且画面与小地图物理尺寸稳定，松开后自动细化到原生分辨率；`X` 后标题变为 `plinth 96x16`；`P` 进入 `CPU Ray 320x240 (16:9 view)`，4:3 画布在窗口内等比居中（左右黑边、画布内上下黑边），`I` 在 `Direct + 1-bounce Indirect` 与 `Direct Only` 间切换，`P` 返回实时；`Esc` 正常关闭。
+- Release 性能基准（本机当前构建）：960×540 含阴影 Phong 111.3 ms/帧、Gouraud 42.6 ms/帧、Flat 36.3 ms/帧；640×360 Phong 54.0 ms、480×270 Phong 34.8 ms、320×180 Phong 19.8 ms；960×540 关闭阴影 Phong 100.9 ms/帧。此数字含 Mipmap/过滤开销，旧 87/35/32/27 ms 属此前版本。
 - 三组对照实验仍为空目录；无鼠标视角控制，全部操作由键盘完成。
 
 ## 8. 自测问题
@@ -102,3 +106,8 @@ cmake --build --preset debug
 4. 半透明灯罩在实时 pass 与光追 pass 分别怎样合成？为什么两遍都不写/不直接终止射线？
 5. 320×240 光追画布为何只有中间 320×180 是有效光线区域？它复用了哪几个相机参数？
 6. 改变展台采样密度后，哪些资源需要重建？哪些不需要？
+7. 为什么 150% 缩放下旧的 960×540 位图窗口会糊？DPI 感知、原生客户区与 `present` 的 1:1/双线性路径分别解决哪一段？
+8. Mipmap 每级如何生成？`sampleFiltered` 如何由 `texCoordDdx/Ddy` 求 LOD？为什么单层内用双线性、层间用三线性？
+9. 如果 480×270 交互帧仍用 Windows/GL 最近邻放大，边缘和远处纹理分别会出现什么问题？为什么现在按比例放大同时不会变形？
+10. 光追路径为何用 `sampleBilinear(lod=0)` 而不是完整的 `sampleFiltered`？
+11. `Texture::sample` 最近邻为何保留？它与实时管线当前使用的 `sampleFiltered` 有哪些语义差异？

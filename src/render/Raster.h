@@ -19,6 +19,8 @@ struct Fragment
     Vec3 worldPosition{};         // 世界坐标
     Vec3 color{1.0F, 1.0F, 1.0F}; // 颜色
     Vec2 texCoord{};              // 纹理坐标
+    Vec2 texCoordDdx{};           // 纹理坐标对屏幕 x 的偏导（用于 Mipmap LOD）
+    Vec2 texCoordDdy{};           // 纹理坐标对屏幕 y 的偏导
     Vec3 normal{};                // 法向
     bool hasNormal = false;       // 仅三个输入顶点全有法向时才为 true
     bool hasTexCoord = false;     // 仅三个输入顶点全有 UV 时才为 true

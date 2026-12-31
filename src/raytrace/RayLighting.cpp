@@ -191,7 +191,7 @@ bool sampleRaySurface(const Scene &scene, const Ray &ray, const RayHit &hit,
                                                    static_cast<std::size_t>(materialIndex));
             if (texture != nullptr)
             {
-                const Texel texel = texture->sample(u, v);
+                const Texel texel = texture->sampleBilinear(u, v, 0.0F);
                 diffuse = multiply(material->diffuse, Vec3{texel.r, texel.g, texel.b});
                 textureAlpha = std::isfinite(texel.a) ? std::clamp(texel.a, 0.0F, 1.0F) : 1.0F;
             }

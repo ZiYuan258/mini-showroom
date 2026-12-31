@@ -4,7 +4,7 @@
 >
 > **状态：已实现并验收（2026-12-30）。** M23 在 `src/raytrace/` 中新增 `RayLighting.h/.cpp`，把 M22 的最近命中接到 M5/M6 的材质、M12 的基色贴图和 M13 的局部光照公式上，并发射二值硬阴影射线。`RayScene` 追加不改变旧行为的 `buildOpaque(const Scene&)`；新增离线工具 `ray_direct_preview` 与 **53 项** `ray_lighting_tests`。二十二套测试合计 **876 项**全过。`ray_direct_preview` 对 M21 展厅机位输出 960×540 光照图：518,400 条主射线全部命中，加载 9 张贴图、跳过 2 个半透明材质，发射 516,599 条阴影射线。M23 不改 `showroom` 的实时路径，交付窗口仍显示 M21 导航小地图。
 >
-> **最终整合更新（2026-12-31）**：`RaySurface` 新增有效不透明度 `alpha`（材质 `opacity × 贴图 alpha`）；`RayTextures` 加载全部 16 个材质贴图槽、`translucentSkipped` 恒为 0；新增 `traceRayDirectPath` 沿主射线穿过至多 16 层半透明表面并按近到远合成局部直接光，阴影射线遇半透明遮挡按透射率衰减，不透明面/背景终止。`renderRayDirect`、`shadeRayDirect` 与离线 `ray_direct_preview` 走该路径；离线工具改为 `buildGalleryScene` + 完整 `RayScene::build`。`buildOpaque` 仍作为历史过滤入口保留。下文“加载 9 张、跳过 2 个半透明材质、二值阴影”是 M23 阶段记录，当前最终接线见 [final-integration-api.md](final-integration-api.md)。
+> **最终整合更新（2026-12-31）**：`RaySurface` 新增有效不透明度 `alpha`（材质 `opacity × 贴图 alpha`）；`RayTextures` 加载全部 16 个材质贴图槽、`translucentSkipped` 恒为 0；新增 `traceRayDirectPath` 沿主射线穿过至多 16 层半透明表面并按近到远合成局部直接光，阴影射线遇半透明遮挡按透射率衰减，不透明面/背景终止。`renderRayDirect`、`shadeRayDirect` 与离线 `ray_direct_preview` 走该路径；离线工具改为 `buildGalleryScene` + 完整 `RayScene::build`。`buildOpaque` 仍作为历史过滤入口保留。同日后续 `sampleRaySurface` 的贴图采样由最近邻改为 `Texture::sampleBilinear(lod=0)`，使光追表面纹理的层内过滤与实时管线一致（`ray_lighting_tests` 增至 57 项）。下文“加载 9 张、跳过 2 个半透明材质、二值阴影”是 M23 阶段记录，当前最终接线见 [final-integration-api.md](final-integration-api.md)。
 
 ## 1. 文件与角色
 

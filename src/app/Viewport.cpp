@@ -4,11 +4,22 @@
 #define GL_SILENCE_DEPRECATION
 #endif
 
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 #include <GL/freeglut.h>
 
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <stdexcept>
@@ -147,6 +158,25 @@ Viewport::Viewport(int width, int height, const std::string &title)
         throw std::invalid_argument("Window size must be positive");
     }
 
+#if defined(_WIN32)
+    // 在创建任何窗口前声明 DPI 感知，避免 Windows 把窗口像素拉伸成模糊的位图。
+    // 同时按系统 DPI 把 96 DPI 下的逻辑窗口尺寸换算成物理像素（如 150% 时
+    // 960×540 逻辑尺寸变为 1440×810 物理像素）；present() 再做 1:1 或线性缩放。
+    SetProcessDPIAware();
+#endif
+    int initialWidth = width;
+    int initialHeight = height;
+#if defined(_WIN32)
+    if (HDC screenDc = GetDC(nullptr))
+    {
+        const int dpi = std::max(96, static_cast<int>(GetDeviceCaps(screenDc, LOGPIXELSX)));
+        const float scale = std::clamp(static_cast<float>(dpi) / 96.0F, 1.0F, 4.0F);
+        initialWidth = std::max(1, static_cast<int>(std::lround(width * scale)));
+        initialHeight = std::max(1, static_cast<int>(std::lround(height * scale)));
+        ReleaseDC(nullptr, screenDc);
+    }
+#endif
+
     int argc = 1;
     char programName[] = "showroom";
     char *argvStorage[] = {programName, nullptr};
@@ -154,19 +184,23 @@ Viewport::Viewport(int width, int height, const std::string &title)
 
     glutInit(&argc, argv);
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA);
-    glutInitWindowSize(width, height);
+    glutInitWindowSize(initialWidth, initialHeight);
     glutCreateWindow(title.c_str());
 
-    m_width = width;
-    m_height = height;
+    // 窗口像素尺寸由 GLUT 根据当前 DPI 换算；这里读取实际物理尺寸，
+    // 主程序据此选择实时渲染分辨率。
+    m_width = std::max(1, glutGet(GLUT_WINDOW_WIDTH));
+    m_height = std::max(1, glutGet(GLUT_WINDOW_HEIGHT));
     g_viewport = this;
     m_input = RoamInput{};
 
+    glGenTextures(1, &m_displayTexture);
     glutIgnoreKeyRepeat(1);
     glutKeyboardFunc(&Viewport::keyDown);
     glutKeyboardUpFunc(&Viewport::keyUp);
     glutSpecialFunc(&Viewport::specialDown);
     glutSpecialUpFunc(&Viewport::specialUp);
+    glutReshapeFunc(&Viewport::reshape);
     glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
 }
 
@@ -246,6 +280,15 @@ void Viewport::specialUp(int key, int /*x*/, int /*y*/)
     }
 }
 
+void Viewport::reshape(int width, int height)
+{
+    if (g_viewport != nullptr)
+    {
+        g_viewport->m_width = std::max(1, width);
+        g_viewport->m_height = std::max(1, height);
+    }
+}
+
 void Viewport::timerTick(int /*value*/)
 {
     if (g_viewport != nullptr)
@@ -314,17 +357,62 @@ void Viewport::present(const Framebuffer &framebuffer)
     const int winH = std::max(1, glutGet(GLUT_WINDOW_HEIGHT));
 
     glViewport(0, 0, winW, winH);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_CULL_FACE);
+    glClearColor(0.0F, 0.0F, 0.0F, 1.0F);
+    glClear(GL_COLOR_BUFFER_BIT);
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
-
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glRasterPos2f(-1.0F, -1.0F);
-    glPixelZoom(static_cast<GLfloat>(winW) / static_cast<GLfloat>(srcW),
-                static_cast<GLfloat>(winH) / static_cast<GLfloat>(srcH));
-    glDrawPixels(srcW, srcH, GL_RGBA, GL_UNSIGNED_BYTE, m_rgbaBottomUp.data());
-    glPixelZoom(1.0F, 1.0F);
+
+    if (srcW == winW && srcH == winH)
+    {
+        // 1:1 整数像素拷贝：这是动态分辨率停在原生像素、且 DPI 感知正确时的主路径。
+        glRasterPos2f(-1.0F, -1.0F);
+        glPixelZoom(1.0F, 1.0F);
+        glDrawPixels(srcW, srcH, GL_RGBA, GL_UNSIGNED_BYTE, m_rgbaBottomUp.data());
+    }
+    else
+    {
+        // 低分辨率交互帧、窗口缩放和光追快照走纹理双线性缩放；按比例适配并居中，
+        // 与 DPI 拉伸或 glPixelZoom 最近邻放大不同，边缘是平滑过滤而不是整块像素。
+        glEnable(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D, m_displayTexture);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        // GL 1.1 头文件没有 GL_CLAMP_TO_EDGE；这里采样坐标在 [0,1] 内，
+        // 使用 GL_CLAMP 即可避免边缘回绕。
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, srcW, srcH, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                     m_rgbaBottomUp.data());
+        glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
+
+        const float scale = std::min(static_cast<float>(winW) / static_cast<float>(srcW),
+                                     static_cast<float>(winH) / static_cast<float>(srcH));
+        const int dstW = std::max(1, static_cast<int>(std::lround(srcW * scale)));
+        const int dstH = std::max(1, static_cast<int>(std::lround(srcH * scale)));
+        const float x0 = 0.5F * static_cast<float>(winW - dstW);
+        const float y0 = 0.5F * static_cast<float>(winH - dstH);
+        glOrtho(0.0, winW, 0.0, winH, -1.0, 1.0);
+        glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        glBegin(GL_QUADS);
+        glTexCoord2f(0.0F, 0.0F);
+        glVertex2f(x0, y0);
+        glTexCoord2f(1.0F, 0.0F);
+        glVertex2f(x0 + dstW, y0);
+        glTexCoord2f(1.0F, 1.0F);
+        glVertex2f(x0 + dstW, y0 + dstH);
+        glTexCoord2f(0.0F, 1.0F);
+        glVertex2f(x0, y0 + dstH);
+        glEnd();
+        glDisable(GL_TEXTURE_2D);
+    }
 
     glutSwapBuffers();
 }

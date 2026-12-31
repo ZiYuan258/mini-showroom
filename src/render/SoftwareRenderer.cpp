@@ -119,13 +119,17 @@ namespace
     }
 
     Vec3 texturedDiffuse(const Material &material, const Texture *texture, bool hasTexCoord,
-                         const Vec2 &uv) noexcept
+                         const Vec2 &uv, const Vec2 *uvDdx = nullptr,
+                         const Vec2 *uvDdy = nullptr) noexcept
     {
         if (texture == nullptr || !hasTexCoord)
         {
             return material.diffuse;
         }
-        const Texel texel = texture->sample(uv.x, uv.y);
+        const Texel texel =
+            (uvDdx != nullptr && uvDdy != nullptr)
+                ? texture->sampleFiltered(uv.x, uv.y, uvDdx->x, uvDdx->y, uvDdy->x, uvDdy->y)
+                : texture->sampleBilinear(uv.x, uv.y, 0.0F);
         return multiply(material.diffuse, Vec3{texel.r, texel.g, texel.b});
     }
 
@@ -305,7 +309,9 @@ RenderStats drawScene(Framebuffer &framebuffer, const Scene &scene, const LightD
                 if (options.shading == ShadingMode::Phong)
                 {
                     const Vec3 diffuse = texturedDiffuse(material, texture,
-                                                         fragment.hasTexCoord, fragment.texCoord);
+                                                         fragment.hasTexCoord, fragment.texCoord,
+                                                         &fragment.texCoordDdx,
+                                                         &fragment.texCoordDdy);
                     const Vec3 normal =
                         fragment.hasNormal
                             ? normalizedOr(fragment.normal, geometry.geometricNormal)
@@ -524,8 +530,10 @@ RenderStats drawScene(Framebuffer &framebuffer, const Scene &scene, const LightD
                                   float alpha = std::clamp(material.opacity, 0.0F, 1.0F);
                                   if (texture != nullptr && fragment.hasTexCoord)
                                   {
-                                      const Texel texel =
-                                          texture->sample(fragment.texCoord.x, fragment.texCoord.y);
+                                      const Texel texel = texture->sampleFiltered(
+                                          fragment.texCoord.x, fragment.texCoord.y,
+                                          fragment.texCoordDdx.x, fragment.texCoordDdx.y,
+                                          fragment.texCoordDdy.x, fragment.texCoordDdy.y);
                                       diffuse = multiply(diffuse, Vec3{texel.r, texel.g, texel.b});
                                       alpha *= std::clamp(texel.a, 0.0F, 1.0F);
                                   }

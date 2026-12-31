@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 
 namespace
 {
@@ -18,7 +20,119 @@ namespace
         return wrapped < 0.0f ? wrapped + 1.0f : wrapped;  // 如果结果为负数，加1使其落在0-1范围内
     }
 
+    Texel decodeTexel(const Image &image, int x, int y) noexcept
+    {
+        const std::uint8_t *pixel =
+            image.row(y) + static_cast<std::size_t>(x) * static_cast<std::size_t>(image.channels);
+        Texel texel;
+        texel.r = static_cast<float>(pixel[0]) / 255.0F;
+        texel.g = (image.channels >= 2) ? static_cast<float>(pixel[1]) / 255.0F : texel.r;
+        texel.b = (image.channels >= 3) ? static_cast<float>(pixel[2]) / 255.0F : texel.r;
+        texel.a = (image.channels >= 4) ? static_cast<float>(pixel[3]) / 255.0F : 1.0F;
+        return texel;
+    }
+
+    int wrapIndex(int value, int size) noexcept
+    {
+        const int remainder = value % size;
+        return remainder < 0 ? remainder + size : remainder;
+    }
+
+    Texel sampleLevelBilinear(const Image &image, float uu, float vv) noexcept
+    {
+        // 纹素中心对齐：u=0.5/W 对应第 0 列中心。图像第 0 行在顶部，所以 v 需要翻转。
+        const float fx = uu * static_cast<float>(image.width) - 0.5F;
+        const float fy = (1.0F - vv) * static_cast<float>(image.height) - 0.5F;
+        const int x0 = static_cast<int>(std::floor(fx));
+        const int y0 = static_cast<int>(std::floor(fy));
+        const float tx = fx - static_cast<float>(x0);
+        const float ty = fy - static_cast<float>(y0);
+
+        const Texel c00 = decodeTexel(image, wrapIndex(x0, image.width),
+                                      wrapIndex(y0, image.height));
+        const Texel c10 = decodeTexel(image, wrapIndex(x0 + 1, image.width),
+                                      wrapIndex(y0, image.height));
+        const Texel c01 = decodeTexel(image, wrapIndex(x0, image.width),
+                                      wrapIndex(y0 + 1, image.height));
+        const Texel c11 = decodeTexel(image, wrapIndex(x0 + 1, image.width),
+                                      wrapIndex(y0 + 1, image.height));
+        const auto blend = [tx, ty](float a, float b, float c, float d)
+        {
+            const float top = a + (b - a) * tx;
+            const float bottom = c + (d - c) * tx;
+            return top + (bottom - top) * ty;
+        };
+        Texel texel;
+        texel.r = blend(c00.r, c10.r, c01.r, c11.r);
+        texel.g = blend(c00.g, c10.g, c01.g, c11.g);
+        texel.b = blend(c00.b, c10.b, c01.b, c11.b);
+        texel.a = blend(c00.a, c10.a, c01.a, c11.a);
+        return texel;
+    }
+
+    Texel mixTexel(const Texel &a, const Texel &b, float t) noexcept
+    {
+        Texel result;
+        result.r = a.r + (b.r - a.r) * t;
+        result.g = a.g + (b.g - a.g) * t;
+        result.b = a.b + (b.b - a.b) * t;
+        result.a = a.a + (b.a - a.a) * t;
+        return result;
+    }
+
 } // namespace
+
+Texture::Texture(Image image)
+    : m_image(std::move(image))
+{
+    buildMipChain();
+}
+
+void Texture::buildMipChain()
+{
+    m_mips.clear();
+    if (!valid() || m_image.channels <= 0)
+    {
+        return;
+    }
+
+    const Image *previous = &m_image;
+    while (previous->width > 1 || previous->height > 1)
+    {
+        Image next;
+        next.width = std::max(1, (previous->width + 1) / 2);
+        next.height = std::max(1, (previous->height + 1) / 2);
+        next.channels = previous->channels;
+        next.pixels.resize(static_cast<std::size_t>(next.width) *
+                           static_cast<std::size_t>(next.height) *
+                           static_cast<std::size_t>(next.channels));
+        for (int y = 0; y < next.height; ++y)
+        {
+            const int sy0 = std::min(y * 2, previous->height - 1);
+            const int sy1 = std::min(y * 2 + 1, previous->height - 1);
+            const std::uint8_t *row0 = previous->row(sy0);
+            const std::uint8_t *row1 = previous->row(sy1);
+            for (int x = 0; x < next.width; ++x)
+            {
+                const int sx0 = std::min(x * 2, previous->width - 1);
+                const int sx1 = std::min(x * 2 + 1, previous->width - 1);
+                for (int c = 0; c < next.channels; ++c)
+                {
+                    const unsigned int sum =
+                        row0[static_cast<std::size_t>(sx0) * previous->channels + c] +
+                        row0[static_cast<std::size_t>(sx1) * previous->channels + c] +
+                        row1[static_cast<std::size_t>(sx0) * previous->channels + c] +
+                        row1[static_cast<std::size_t>(sx1) * previous->channels + c];
+                    next.pixels[(static_cast<std::size_t>(y) * next.width + x) *
+                                    next.channels +
+                                c] = static_cast<std::uint8_t>((sum + 2U) / 4U);
+                }
+            }
+        }
+        m_mips.push_back(std::move(next));
+        previous = &m_mips.back();
+    }
+}
 
 Texel Texture::sample(float u, float v) const noexcept
 {
@@ -36,12 +150,55 @@ Texel Texture::sample(float u, float v) const noexcept
     x = std::clamp(x, 0, width() - 1);
     y = std::clamp(y, 0, height() - 1);
 
-    const std::uint8_t *pixel = m_image.row(y) + static_cast<std::size_t>(x) * m_image.channels;
+    return decodeTexel(m_image, x, y);
+}
 
-    Texel texel;
-    texel.r = static_cast<float>(pixel[0]) / 255.0f;
-    texel.g = (m_image.channels >= 2) ? static_cast<float>(pixel[1]) / 255.0f : texel.r;
-    texel.b = (m_image.channels >= 3) ? static_cast<float>(pixel[2]) / 255.0f : texel.r;
-    texel.a = (m_image.channels >= 4) ? static_cast<float>(pixel[3]) / 255.0f : 1.0f;
-    return texel;
+Texel Texture::sampleBilinear(float u, float v, float lod) const noexcept
+{
+    if (!valid() || !std::isfinite(u) || !std::isfinite(v))
+    {
+        return Texel{};
+    }
+
+    const float uu = wrap01(u);
+    const float vv = wrap01(v);
+    const int levelCount = mipLevelCount();
+    float clampedLod = std::isfinite(lod) ? std::clamp(lod, 0.0F, static_cast<float>(levelCount - 1))
+                                          : static_cast<float>(levelCount - 1);
+    const int level0 = std::clamp(static_cast<int>(std::floor(clampedLod)), 0, levelCount - 1);
+    const int level1 = std::min(level0 + 1, levelCount - 1);
+    const float levelFraction = clampedLod - static_cast<float>(level0);
+    const Image &image0 = (level0 == 0) ? m_image : m_mips[static_cast<std::size_t>(level0 - 1)];
+    const Texel texel0 = sampleLevelBilinear(image0, uu, vv);
+    if (level1 == level0 || levelFraction <= 0.0F)
+    {
+        return texel0;
+    }
+    const Image &image1 = m_mips[static_cast<std::size_t>(level1 - 1)];
+    const Texel texel1 = sampleLevelBilinear(image1, uu, vv);
+    return mixTexel(texel0, texel1, levelFraction);
+}
+
+Texel Texture::sampleFiltered(float u, float v, float dudx, float dvdx, float dudy,
+                              float dvdy) const noexcept
+{
+    if (!valid())
+    {
+        return Texel{};
+    }
+    const float widthF = static_cast<float>(width());
+    const float heightF = static_cast<float>(height());
+    const float rhoX = std::sqrt(dudx * widthF * dudx * widthF + dvdx * heightF * dvdx * heightF);
+    const float rhoY = std::sqrt(dudy * widthF * dudy * widthF + dvdy * heightF * dvdy * heightF);
+    const float rho = std::max(rhoX, rhoY);
+    float lod = 0.0F;
+    if (rho > 0.0F)
+    {
+        lod = std::log2(rho);
+    }
+    if (std::isnan(lod))
+    {
+        lod = static_cast<float>(mipLevelCount() - 1);
+    }
+    return sampleBilinear(u, v, lod);
 }

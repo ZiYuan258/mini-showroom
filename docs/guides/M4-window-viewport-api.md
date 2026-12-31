@@ -4,7 +4,7 @@
 >
 > 本文只讲**怎么用** M4 的窗口显示接口。M4 是工具层：负责开窗、键鼠、把 CPU 帧缓冲显示到屏幕；它不做三维计算，不是课程考点。课程内容在 M1–M3（数学、帧缓冲）和后续光栅化/光照/阴影模块。
 >
-> **最终整合补充（2026-12-31）**：`Viewport` 新增 `setTitle(const std::string&)`，供主程序刷新着色模式、阴影、调整目标、展台密度与光追状态标题；键鼠脉冲已扩展 `F/G/H/V/P/I/Z/X` 等，最终接线见 [final-integration-api.md](final-integration-api.md)。
+> **最终整合补充（2026-12-31）**：`Viewport` 新增 `setTitle(const std::string&)`，供主程序刷新着色模式、阴影、调整目标、展台密度与光追状态标题；键鼠脉冲已扩展 `F/G/H/V/P/I/Z/X` 等。显示链路同时升级：Windows 下声明 DPI 感知并按系统 DPI 创建物理窗口；`glutReshapeFunc` 跟踪实际客户区尺寸，`width()/height()` 返回当前尺寸；`present()` 在帧缓冲与客户区等大时 1:1 输出，不等大时上传为 RGBA 纹理并以 `GL_LINEAR` 等比居中绘制（不拉伸、不越界，周围清黑），不再无条件最近邻铺满。下文 `present` 的固定 960×540 与最近邻铺满步骤是 M4 阶段记录，当前实现见 [final-integration-api.md](final-integration-api.md) 第 5 节。
 
 ## 1. 这一层是什么
 

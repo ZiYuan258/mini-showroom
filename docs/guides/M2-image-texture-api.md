@@ -2,14 +2,16 @@
 
 > 返回 [接口文档索引](README.md) ｜ [项目 README](../../README.md) ｜ 实现计划见教学工作区 `pbl/plan/modules/M02-image.md`
 >
-> 本文只讲**怎么用** M2 的接口。M2 是工具层（图片解码 + 最近邻采样），不是课程考点；课程里的纹理映射、透视校正、过滤和阴影在 M12–M15。
+> 本文只讲**怎么用** M2 的接口。M2 是工具层（图片解码 + 纹理采样），不是课程考点；纹理映射、透视校正、Mipmap/过滤和阴影在 M10/M12–M15。下文“最近邻采样/repeat”是 M2 阶段的基础接口记录。
+>
+> **最终整合更新（2026-12-31）**：`Texture` 加载后构建完整 Mipmap 链，新增 `sampleBilinear(u,v,lod)` 与 `sampleFiltered(u,v,ddx,ddy)`（由最大 UV 变化率计算 LOD 并在相邻层间三线性混合）；原 `sample` 最近邻保留。`image_tests` 追加 Mipmap 链与两种过滤采样检查，共 **26 项**；实时渲染与光追快照的调用位置见 [final-integration-api.md](final-integration-api.md)。
 
 ## 1. 这一层是什么
 
 | 文件 | 作用 |
 |---|---|
 | `src/core/image/Image.h` / `Image.cpp` | 把 JPG/PNG 解码成内存里的像素数组 |
-| `src/core/image/Texture.h` / `Texture.cpp` | 包装 `Image`，按 UV 取一个像素（最近邻、repeat 环绕） |
+| `src/core/image/Texture.h` / `Texture.cpp` | 包装 `Image`，按 UV 采样（最近邻、层内双线性、屏幕导数驱动的 Mipmap 三线性、repeat 环绕） |
 
 渲染代码**只依赖这两个头文件**，不要直接调用 `stb_image` 的内部函数；以后换解码库时只改 `Image.cpp`。
 

@@ -22,7 +22,8 @@ public:
     // 更新窗口标题。用于显示当前着色模式、阴影/深度图/光追状态。
     void setTitle(const std::string &title);
 
-    // 把 CPU 帧缓冲显示到窗口；与帧缓冲尺寸不同时按最近邻拉伸铺满窗口。
+    // 把 CPU 帧缓冲显示到窗口。尺寸一致时 1:1 像素拷贝；尺寸不同（动态分辨率、
+    // 光追放大等）时用 OpenGL 纹理双线性等比适配，保持宽高比、不拉伸。
     // 只搬运颜色像素并做上下翻转，不读取深度缓冲、不做任何渲染计算。
     void present(const Framebuffer &framebuffer);
 
@@ -54,12 +55,14 @@ private:
     static void keyUp(unsigned char key, int x, int y);
     static void specialDown(int key, int x, int y);
     static void specialUp(int key, int x, int y);
+    static void reshape(int width, int height);
     static void timerTick(int value);
     bool step();
 
     // OpenGL 窗口显示的 RGBA 字节，由 present()中调用ensureDisplayBuffer 设置
     int m_rgbaWidth = 0;
     int m_rgbaHeight = 0;
+    unsigned int m_displayTexture = 0;
     // glDrawPixels 约定第 0 行是图像底部，而 Framebuffer 第 0 行是屏幕顶部，
     // 所以这里保存上下翻转后的 RGBA 字节，直接交给 OpenGL。
     std::vector<std::uint8_t> m_rgbaBottomUp;

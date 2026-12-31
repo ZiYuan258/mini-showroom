@@ -148,5 +148,41 @@ int runImageTests()
         check(nearlyEqual(bottomLeft.a, 1.0f), "3-channel image samples as opaque");
     }
 
+    std::printf("Texture: bilinear filtering and mip chain\n");
+    {
+        const std::vector<std::uint8_t> data{
+            0, 0, 255,      255, 255, 255,   // 顶部一行：蓝、白
+            255, 0, 0,      0, 255, 0,       // 底部一行：红、绿
+        };
+        const Texture texture(Image::fromPixels(2, 2, 3, data));
+        check(texture.mipLevelCount() == 2, "2x2 texture has level 0 and one 1x1 mip level");
+
+        const Texel redCenter = texture.sampleBilinear(0.25F, 0.25F, 0.0F);
+        check(nearlyEqual(redCenter.r, 1.0F) && nearlyEqual(redCenter.g, 0.0F) &&
+                  nearlyEqual(redCenter.b, 0.0F),
+              "bilinear sample at the red texel center stays red");
+        const Texel greenCenter = texture.sampleBilinear(0.75F, 0.25F, 0.0F);
+        check(nearlyEqual(greenCenter.r, 0.0F) && nearlyEqual(greenCenter.g, 1.0F) &&
+                  nearlyEqual(greenCenter.b, 0.0F),
+              "bilinear sample at the green texel center stays green");
+
+        const float expectedAverage = 128.0F / 255.0F;
+        const Texel center = texture.sampleBilinear(0.5F, 0.5F, 0.0F);
+        check(nearlyEqual(center.r, 0.5F) && nearlyEqual(center.g, 0.5F) &&
+                  nearlyEqual(center.b, 0.5F),
+              "bilinear sample at 2x2 texel junction averages four neighbors");
+        const Texel mip1 = texture.sampleBilinear(0.5F, 0.5F, 10.0F);
+        check(nearlyEqual(mip1.r, expectedAverage) && nearlyEqual(mip1.g, expectedAverage) &&
+                  nearlyEqual(mip1.b, expectedAverage),
+              "mip level 1 stores the 2x2 average");
+
+        const Texel filtered = texture.sampleFiltered(0.5F, 0.5F, 100.0F, 0.0F, 0.0F, 100.0F);
+        check(nearlyEqual(filtered.r, expectedAverage) && nearlyEqual(filtered.g, expectedAverage) &&
+                  nearlyEqual(filtered.b, expectedAverage),
+              "large screen-space UV derivatives select the lower-resolution mip");
+        check(texture.sample(0.5F, 0.5F).r != texture.sampleBilinear(0.5F, 0.5F, 0.0F).r,
+              "legacy nearest sample remains distinct from the bilinear path");
+    }
+
     return g_failures;
 }
