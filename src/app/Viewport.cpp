@@ -291,11 +291,20 @@ void Viewport::reshape(int width, int height)
 
 void Viewport::timerTick(int /*value*/)
 {
+    const auto started = std::chrono::steady_clock::now();
     if (g_viewport != nullptr)
     {
         g_viewport->step();
     }
-    glutTimerFunc(kFrameIntervalMs, &Viewport::timerTick, 0);
+    // 以 60 Hz 的起始节拍为目标补足剩余间隔：渲染超过 16 ms 时下一拍
+    // 立即到来，不再在每帧渲染后额外空等一个完整的 16 ms；至少保留 1 ms，
+    // 让本轮已经 glutPostRedisplay 的显示回调先完成呈现。
+    const double elapsedMs =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started)
+            .count();
+    const int remainingMs =
+        static_cast<int>(std::lround(static_cast<double>(kFrameIntervalMs) - elapsedMs));
+    glutTimerFunc(static_cast<unsigned int>(std::max(1, remainingMs)), &Viewport::timerTick, 0);
 }
 
 bool Viewport::step()

@@ -270,9 +270,9 @@ int main()
               smallPreview.width == 320 && smallPreview.height == 180 &&
               smallNative.width == 320 && smallNative.height == 180,
           "windows below the pixel budget are not upscaled");
-    check(realtime_quality::shadowMapSizeFor(true) == 512 &&
+    check(realtime_quality::shadowMapSizeFor(true) == 256 &&
               realtime_quality::shadowMapSizeFor(false) == 1024,
-          "shadow map uses 512 while dragging and 1024 after settling");
+          "shadow map uses 256 while dragging and 1024 after settling");
 
 #ifdef NDEBUG
     const LightDepthMap perfMap = renderLightDepthMap(scene, lightCamera, 1024, 1024);
@@ -320,6 +320,7 @@ int main()
     };
     measureShadow(1024);
     measureShadow(512);
+    measureShadow(256);
 #endif
 
     std::printf("%s (%d failure(s))\n", g_failures == 0 ? "ALL PASSED" : "FAILED", g_failures);

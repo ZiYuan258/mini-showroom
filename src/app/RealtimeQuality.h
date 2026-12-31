@@ -9,9 +9,9 @@ namespace realtime_quality
     constexpr int kInteractivePixelBudget = 480 * 270;
     constexpr int kPreviewPixelBudget = 960 * 540;
 
-    // 拖动灯光/挡光板时使用低分辨率阴影图，停稳后恢复完整阴影图。
+    // 拖动灯光/挡光板时使用 256×256 低分辨率阴影图，停稳后恢复完整阴影图。
     constexpr int kFullShadowSize = 1024;
-    constexpr int kInteractiveShadowSize = 512;
+    constexpr int kInteractiveShadowSize = 256;
 
     struct Resolution
     {
