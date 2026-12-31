@@ -1,17 +1,17 @@
-#include "experiment/M25Experiments.h"
+#include "experiment/Experiments.h"
 
-#include "experiment/M25ClipExperiment.h"
-#include "experiment/M25Common.h"
-#include "experiment/M25IndirectExperiment.h"
-#include "experiment/M25ShadowExperiment.h"
+#include "experiment/ClipExperiment.h"
+#include "experiment/Common.h"
+#include "experiment/IndirectExperiment.h"
+#include "experiment/ShadowExperiment.h"
 
 #include <filesystem>
 #include <fstream>
 #include <system_error>
 #include <vector>
 
-bool runM25Experiments(const std::string &assetDirectory,
-                       const std::string &outputDirectory, std::string *error)
+bool runExperiments(const std::string &assetDirectory,
+                    const std::string &outputDirectory, std::string *error)
 {
     if (error != nullptr)
     {
@@ -30,17 +30,17 @@ bool runM25Experiments(const std::string &assetDirectory,
     }
 
     // 先在内存中完成三组实验与全部内部断言；任一失败都不落半成品文件。
-    m25::Artifacts artifacts;
+    experiment::Artifacts artifacts;
     std::string buildError;
-    if (!m25::buildClipExperimentArtifacts(assetDirectory, artifacts, buildError))
+    if (!experiment::buildClipExperimentArtifacts(assetDirectory, artifacts, buildError))
     {
         return fail(buildError.empty() ? "实验1失败" : buildError);
     }
-    if (!m25::buildShadowExperimentArtifacts(assetDirectory, artifacts, buildError))
+    if (!experiment::buildShadowExperimentArtifacts(assetDirectory, artifacts, buildError))
     {
         return fail(buildError.empty() ? "实验2失败" : buildError);
     }
-    if (!m25::buildIndirectExperimentArtifacts(assetDirectory, artifacts, buildError))
+    if (!experiment::buildIndirectExperimentArtifacts(assetDirectory, artifacts, buildError))
     {
         return fail(buildError.empty() ? "实验3失败" : buildError);
     }

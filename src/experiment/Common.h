@@ -7,9 +7,9 @@
 #include <string>
 #include <vector>
 
-// M25 三组实验共用的最小工具：固定几何、无依赖 PNG 编码、内存产物。
-// 这里不放窗口/OpenGL 代码，m25_experiments 可以在无桌面环境中单独运行。
-namespace m25
+// 三组实验共用的最小工具：固定几何、无依赖 PNG 编码、内存产物。
+// 这里不放窗口/OpenGL 代码，showroom_experiments 可以在无桌面环境中单独运行。
+namespace experiment
 {
 
 using Bytes = std::vector<unsigned char>;
@@ -38,4 +38,4 @@ void addText(Artifacts &artifacts, const std::string &relativePath, const std::s
 bool addPng(Artifacts &artifacts, const std::string &relativePath,
             const Framebuffer &framebuffer, std::string &error);
 
-} // namespace m25
+} // namespace experiment

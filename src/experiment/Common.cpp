@@ -1,4 +1,4 @@
-#include "experiment/M25Common.h"
+#include "experiment/Common.h"
 
 #include <array>
 #include <cmath>
@@ -6,7 +6,7 @@
 #include <limits>
 #include <utility>
 
-namespace m25
+namespace experiment
 {
 namespace
 {
@@ -250,4 +250,4 @@ bool addPng(Artifacts &artifacts, const std::string &relativePath,
     return true;
 }
 
-} // namespace m25
+} // namespace experiment

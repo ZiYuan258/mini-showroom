@@ -1,4 +1,4 @@
-#include "experiment/M25ShadowExperiment.h"
+#include "experiment/ShadowExperiment.h"
 
 #include "core/math/Mat4.h"
 #include "core/math/Vec.h"
@@ -14,7 +14,7 @@
 #include <sstream>
 #include <utility>
 
-namespace m25
+namespace experiment
 {
 namespace
 {
@@ -116,7 +116,7 @@ Scene makeShadowScene(const std::string &assetDirectory, const Vec3 &blockerCent
 
     const std::filesystem::path texturePath =
         std::filesystem::path(assetDirectory) / "textures" / "floor_marble_tiles.jpg";
-    Mesh floor = makeFloorMesh(1.5F, 3.0F, "m25_receiver_floor", Vec3{0.92F, 0.92F, 0.92F},
+    Mesh floor = makeFloorMesh(1.5F, 3.0F, "shadow_floor", Vec3{0.92F, 0.92F, 0.92F},
                                Vec3{0.08F, 0.08F, 0.08F}, 24.0F, texturePath.string());
     const std::size_t floorMesh = scene.addMesh(std::move(floor));
     MeshInstance floorInstance;
@@ -124,7 +124,7 @@ Scene makeShadowScene(const std::string &assetDirectory, const Vec3 &blockerCent
     floorInstance.meshIndex = floorMesh;
     scene.addInstance(floorInstance);
 
-    Mesh blocker = makeBoxMesh(Vec3{1.0F, 0.35F, 0.10F}, "m25_blocker",
+    Mesh blocker = makeBoxMesh(Vec3{1.0F, 0.35F, 0.10F}, "shadow_blocker",
                                Vec3{0.18F, 0.18F, 0.21F}, Vec3{0.04F, 0.04F, 0.04F}, 16.0F);
     const std::size_t blockerMesh = scene.addMesh(std::move(blocker));
     MeshInstance blockerInstance;
@@ -390,4 +390,4 @@ bool buildShadowExperimentArtifacts(const std::string &assetDirectory,
     return true;
 }
 
-} // namespace m25
+} // namespace experiment

@@ -1,6 +1,6 @@
 # M25 三组单变量对照实验
 
-本目录是课程任务书要求的三组实验交付证据。程序由 `m25_experiments`（Windows 可执行文件 `m25_experiments.exe`）无窗口生成，只调用项目自己的 `Clip`、`SoftwareRenderer`、`LightDepthMap`、`Shadow`、`Ray` / `RayLighting` / `RayIndirect` 等 CPU 模块，不重新实现一套近似算法。
+本目录是课程任务书要求的三组实验交付证据。程序由 `showroom_experiments`（Windows 可执行文件 `showroom_experiments.exe`）无窗口生成，只调用项目自己的 `Clip`、`SoftwareRenderer`、`LightDepthMap`、`Shadow`、`Ray` / `RayLighting` / `RayIndirect` 等 CPU 模块，不重新实现一套近似算法。
 
 ## 运行方法
 
@@ -9,13 +9,13 @@
 ```powershell
 cmake --preset release
 cmake --build --preset release
-.\build\release\m25_experiments.exe
+.\build\release\showroom_experiments.exe
 ```
 
 默认输出根目录是 `SHOWROOM_EXPERIMENT_DIR`（源码树下的 `experiments/`）；也可以显式指定另一个临时目录：
 
 ```powershell
-.\build\release\m25_experiments.exe D:\temp\m25-check
+.\build\release\showroom_experiments.exe D:\temp\experiment-check
 ```
 
 程序只生成下面 10 个证据文件（7 张 PNG、3 份 TXT 日志），不会改写预先写好的 `prediction.md`、`experiment_record.md` 和本 `README.md`。运行时先完成全部计算与断言，再统一写入；任何断言、纹理加载或写文件失败都不会留下半套新证据。生成过程使用固定测试夹具，不读取系统时间或随机数；同一二进制重复运行，PNG 与日志逐字节一致（SHA-256 相同）。
@@ -49,8 +49,8 @@ cmake --build --preset release
 
 ```powershell
 Set-Location D:\PBL
-.\build\debug\m25_experiments.exe $env:TEMP\m25-check
-Get-ChildItem $env:TEMP\m25-check -Recurse -File | Select-Object FullName,Length
+.\build\debug\showroom_experiments.exe $env:TEMP\experiment-check
+Get-ChildItem $env:TEMP\experiment-check -Recurse -File | Select-Object FullName,Length
 ```
 
-预期 10 个文件齐全（7 PNG + 3 日志）；控制台最后一行 `M25 experiments complete: ...`，退出码 0。若断言失败，程序打印 `M25 experiments failed: ...`，退出码 1，不会把当前失败轮的结果写入证据目录。
+预期 10 个文件齐全（7 PNG + 3 日志）；控制台最后一行 `showroom experiments complete: ...`，退出码 0。若断言失败，程序打印 `showroom experiments failed: ...`，退出码 1，不会把当前失败轮的结果写入证据目录。

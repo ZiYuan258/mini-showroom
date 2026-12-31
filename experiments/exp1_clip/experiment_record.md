@@ -1,6 +1,6 @@
 # 实验 1 实验记录：近裁剪与 UV 连续性
 
-> 对应预测：[prediction.md](prediction.md) ｜ 返回 [M25 实验索引](../README.md) ｜ 运行入口：`build\release\m25_experiments.exe`（2026-12-31，Release）
+> 对应预测：[prediction.md](prediction.md) ｜ 返回 [M25 实验索引](../README.md) ｜ 运行入口：`build\release\showroom_experiments.exe`（2026-12-31，Release）
 
 ## 实验编号与名称
 
@@ -26,7 +26,7 @@
 
 ### 对象编号、采样位置与运行入口
 
-- 运行入口：`D:\PBL\build\release\m25_experiments.exe`，默认输出根 `D:\PBL\experiments`。
+- 运行入口：`D:\PBL\build\release\showroom_experiments.exe`，默认输出根 `D:\PBL\experiments`。
 - 对象编号：`meshIndex=0`（实例 `textured_floor`，`faceIndex=0=(v0,v2,v3)`）。
 - 裁剪/投影日志：`exp1_log.txt`；前后画面：`before.png`、`after.png`（均为 960×540，同机位、同光照、同纹理）。
 
@@ -83,6 +83,6 @@
 
 - **用课程原理解释**：近裁剪在齐次裁剪空间比较 `z + w ≥ 0`（等价于观察空间前方 `|z| ≥ near`）。三角形有部分顶点落到平面后方时必须求它与平面的交点；交点参数 `t = d_a / (d_a - d_b)` 沿原边可同时线性插值世界坐标、法线和透视前 UV。透视校正发生在光栅化阶段，保持原始 UV 不重映射才能让纹理在切口处连续。三角形被切成四边形后按同一绕序扇形拆成 2 个三角形，故 `screenTriangles=2`，屏幕轮廓只少了被近平面切掉的前右角。
 - **首个异常量**：若按原计划测，应是“裁剪顶点数/三角形数至少有一个不是预测 4/2”，根因是装置同时触发了 Right/Bottom 平面（完整视锥裁剪未变）。修正装置后首个错误计数消失，`clipped=1、vertices=4、cutParameters=2、screenTriangles=2` 全部对上。
-- **是否改了程序**：**没有为改变实测结果而修改 `Clip.cpp` 或渲染算法**。修改的是实验装置参数（`M25ClipExperiment.cpp` 的 AFTER 改为 `nearZ=4.0`）以及对应的预测/断言与文案；实验 1 的观察 mesh/face 始终是 floor `face0=(v0,v2,v3)`。
-- **修改位置**：`src/experiment/M25ClipExperiment.cpp` 的 `makeClipCamera` 仅固定 distance=5.0、改变 nearZ；`prediction.md` 重算。渲染库本身未动。
-- **复验结果**：重建 Debug 与 Release 后，`m25_experiments` 两个配置都以 `[PASS] 1` 结束；正式 Release 重新运行两次，`before.png` / `after.png` / `exp1_log.txt` 的 SHA-256 两次一致；人工查看两张 960×540 图，切口与 UV 连续性符合解释。既有 `clip_tests` 94 项、`final_smoke_tests` 39 项在 Debug/Release 也全部通过。
+- **是否改了程序**：**没有为改变实测结果而修改 `Clip.cpp` 或渲染算法**。修改的是实验装置参数（`ClipExperiment.cpp` 的 AFTER 改为 `nearZ=4.0`）以及对应的预测/断言与文案；实验 1 的观察 mesh/face 始终是 floor `face0=(v0,v2,v3)`。
+- **修改位置**：`src/experiment/ClipExperiment.cpp` 的 `makeClipCamera` 仅固定 distance=5.0、改变 nearZ；`prediction.md` 重算。渲染库本身未动。
+- **复验结果**：重建 Debug 与 Release 后，`showroom_experiments` 两个配置都以 `[PASS] 1` 结束；正式 Release 重新运行两次，`before.png` / `after.png` / `exp1_log.txt` 的 SHA-256 两次一致；人工查看两张 960×540 图，切口与 UV 连续性符合解释。既有 `clip_tests` 94 项、`final_smoke_tests` 39 项在 Debug/Release 也全部通过。

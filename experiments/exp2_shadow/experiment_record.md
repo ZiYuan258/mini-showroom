@@ -1,6 +1,6 @@
 # 实验 2 实验记录：阴影深度比较与边界
 
-> 对应预测：[prediction.md](prediction.md) ｜ 返回 [M25 实验索引](../README.md) ｜ 运行入口：`build\release\m25_experiments.exe`（2026-12-31，Release）
+> 对应预测：[prediction.md](prediction.md) ｜ 返回 [M25 实验索引](../README.md) ｜ 运行入口：`build\release\showroom_experiments.exe`（2026-12-31，Release）
 
 ## 实验编号与名称
 
@@ -26,7 +26,7 @@
 
 ### 对象编号、采样位置与运行入口
 
-- 运行入口：`D:\PBL\build\release\m25_experiments.exe`。
+- 运行入口：`D:\PBL\build\release\showroom_experiments.exe`。
 - 固定接收点：地板（`instance=textured_floor`，`meshIndex=0`）上的世界点 `P=(0,0,0)`；相机像素 `(480,270)`；光源深度图像素 `(512,512)`；Phong 着色开启阴影。
 - 证据：`exp2_log.txt`、`before_shadowed.png`、`after_lit.png`（均为 960×540、同相机同灯同地板）。
 
@@ -96,5 +96,5 @@
 - **用课程原理解释**：阴影映射第一趟从光源渲染深度图，记录每个 texel 方向最近遮挡面的光源空间深度；第二趟把接收点 P 投影到光源空间，取其 texel 的 `storedDepth`，只有 `lightDistance - bias ≤ storedDepth` 时才可能被照亮，否则判遮挡。挡光板在灯与 P 之间时它离灯更近，写入较小深度，P 的 4.272 明显大于 1.854+bias → 被遮挡；把挡光板沿 x 平移 2.8 后，同一 texel 方向的最近表面变为地板自己（距离 4.271），`4.272 ≤ 4.271+0.056` 成立 → 可见。N·L 只用于随入射角变化的 bias 和直接光强度，两帧完全相同；P 的像素由只有环境光变为环境+直接光，因而变亮。
 - **首个异常量**：不是阈值/可见性，而是“P 像素解析预测 vs 实测的几灰阶差”（R/G/B 至多 6）。理由如上，来自点采样 vs 像素中心采样/过滤与量化；差异量级远小于可见性翻转（luma 增加 0.572）。
 - **是否改了程序**：**否**。渲染库、阴影图生成、阴影比较函数、bias 公式均未为结果调整；正式输出前只在实验代码里增加日志字段（相机/灯光裁剪坐标、深度图有限像素数等）与断言，未改数值结果。
-- **修改位置**：无 bug 修复；实验实现为 `src/experiment/M25ShadowExperiment.cpp`，使用现有 `renderLightDepthMap`、`drawScene`、`prepareShadowBinding` 与 `shadowVisibilityPrepared`。
+- **修改位置**：无 bug 修复；实验实现为 `src/experiment/ShadowExperiment.cpp`，使用现有 `renderLightDepthMap`、`drawScene`、`prepareShadowBinding` 与 `shadowVisibilityPrepared`。
 - **复验结果**：同一 Release 程序连续运行两次，`before_shadowed.png`、`after_lit.png`、`exp2_log.txt` 哈希一致；Debug 也通过 `[PASS] 2` 且关键值相同。`shadow_tests` 18 项、`shadow_map_tests` 24 项、`final_smoke_tests` 39 项在 Debug/Release 均通过。解析预测与实际可见性均稳定从 0 翻到 1，P 像素亮度稳定增加 0.572。

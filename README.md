@@ -17,7 +17,7 @@
 > - **色彩约定**：当前管线**不启用 sRGB/Gamma 解码或编码**；贴图字节按 `字节/255` 直接参与过滤、光照、透明混合与输出量化，硬编码材质/灯光按显示观感维持原有调校。2026-12-31 一度接入 sRGB 管线，因整体画面发白、偏离原有美术调校，经对比确认后按用户决定撤销；历史记录见 `docs/devlog/2026-12-31-05.md`、`docs/devlog/2026-12-31-07.md` 与任务书符合性审查第十六章。Mipmap、双线性/三线性过滤、DPI 感知显示、动态分辨率与性能优化均保留。
 > - **自由曲面采样密度**：按 `Z` / `X` 在 24×6、32×8、48×10、64×12（默认）、96×16、128×24 六档 `radialSegments × heightSegments` 间实时降/升（到两端后停住并在控制台提示），重建实时与光追共用场景中的展台网格（默认 1,664 面；文件头保留 `EllipsePlinthSpec` 构造参数入口），窗口标题显示当前档位。
 > - **验证**：Debug/Release 均可配置构建；24 套测试共 973 项全部通过（含 `image_tests` 26 项、房间 23 项、小地图 63 项、光追直接光照 57 项、`final_smoke_tests` 39 项）。当前 Release 基准（本机实测，含阴影与 Mipmap/过滤、不含 Gamma 编码）约为：960×540 Phong 110.0 ms/帧、Gouraud 42.1 ms/帧、Flat 35.9 ms/帧；480×270 交互帧下 Phong 33.4 ms/帧、320×180 下 19.2 ms/帧；停稳原生帧 1440×810 为 239.0 ms/帧、1920×1080 为 416.3 ms/帧（960×540 快速预览约 110.0 ms/帧）。拖动时 256×256 阴影图重建 15.7 ms/次、512×512 为 20.7 ms/次，停稳 1024×1024 为 39.1 ms/次（数值有约 1–2 ms 波动；阴影重建主要成本是逐面几何处理，因此 512→256 实测约省 5 ms/次）。此前 Gamma 版本的 131.7 / 48.3 / 41.8 ms 等数值仅作历史对比。
-> - **M25 三组对照实验**：已实现独立无窗口 CLI `m25_experiments`（链接 `showroom_core`，不占用 24 套单元测试计数）。三组实验分别复用真实 `clipTriangle`/`projectPolygon`、`renderLightDepthMap`/`shadowVisibilityPrepared`、`renderRayIndirect` 接口，输出 7 张 PNG、3 份数值日志、3 份先写预测与 3 份实验记录；唯一变量分别为相机近裁剪面 `nearZ=0.5→4.0`（固定 5 m 眼距；计划中 0.35 m 相机的偏差已如实记录）、挡光板沿 x 平移 `0→2.8 m`、近处红盒沿反射路径平移使中心反射由红盒改中绿盒。实测中心像素 `(57,41,47)→(45,128,58)`、阴影可见性 `0→1`、近裁剪面 `3 顶点/1 三角形→4 顶点/2 三角形`。复跑命令见下文“离线验证命令”，接口/断言/偏差见 [M25-experiments-api.md](docs/guides/M25-experiments-api.md)，证据索引见 [experiments/README.md](experiments/README.md)。
+> - **M25 三组对照实验**：已实现独立无窗口 CLI `showroom_experiments`（链接 `showroom_core`，不占用 24 套单元测试计数）。三组实验分别复用真实 `clipTriangle`/`projectPolygon`、`renderLightDepthMap`/`shadowVisibilityPrepared`、`renderRayIndirect` 接口，输出 7 张 PNG、3 份数值日志、3 份先写预测与 3 份实验记录；唯一变量分别为相机近裁剪面 `nearZ=0.5→4.0`（固定 5 m 眼距；计划中 0.35 m 相机的偏差已如实记录）、挡光板沿 x 平移 `0→2.8 m`、近处红盒沿反射路径平移使中心反射由红盒改中绿盒。实测中心像素 `(57,41,47)→(45,128,58)`、阴影可见性 `0→1`、近裁剪面 `3 顶点/1 三角形→4 顶点/2 三角形`。复跑命令见下文“离线验证命令”，接口/断言/偏差见 [M25-experiments-api.md](docs/guides/M25-experiments-api.md)，证据索引见 [experiments/README.md](experiments/README.md)。
 >
 > 三组对照实验的正式证据已经提交在 `experiments/exp1_clip`、`exp2_shadow`、`exp3_indirect`，不是临时截图；鼠标视角控制未实现（任务书只要求漫游与二维导航键鼠交互，当前使用键盘完成全部操作）。
 >
@@ -136,7 +136,7 @@
 
 每次实验必须先写预测，再运行；发现预测与实测不符时，要定位第一个出现差异的量，解释原因并复验。
 
-M25 的三组正式预测、数值日志、前后图和记录位于对应实验目录；运行 `m25_experiments` 会重新生成 7 张 PNG 与 3 份日志，但不覆盖手写 `prediction.md`、`experiment_record.md` 或 `experiments/README.md`。接口、固定夹具、断言与计划偏差见 [M25-experiments-api.md](docs/guides/M25-experiments-api.md)。
+M25 的三组正式预测、数值日志、前后图和记录位于对应实验目录；运行 `showroom_experiments` 会重新生成 7 张 PNG 与 3 份日志，但不覆盖手写 `prediction.md`、`experiment_record.md` 或 `experiments/README.md`。接口、固定夹具、断言与计划偏差见 [M25-experiments-api.md](docs/guides/M25-experiments-api.md)。
 
 ## 目录结构
 
@@ -246,7 +246,7 @@ PBL/
 - `src/main.cpp`、`src/app/RealtimeQuality.h` 与 `src/app/Viewport.h/.cpp`：`main.cpp` 把实时着色、阴影开关、`F` 目标选择、主灯位置约束与挡光板位置/高度/朝向约束、`R` 复位、深度图查看、`P` 光追快照、`I` 直接/间接对比与分阶段分辨率调度串起来；选中 Baffle 时 `W/A/S/D` 水平移动、`Q/E` 升降、`←/→` 绕 Y 轴旋转，`R` 恢复初始位置与 90° 朝向；`RealtimeQuality.h` 集中定义 480×270 交互像素预算、960×540 预览像素预算、`FrameStage { Interactive, Preview, Native }`、`renderResolutionFor`（原生停稳返回当前窗口客户区尺寸）以及拖动 256×256 / 停稳 1024×1024 的阴影图策略；`Viewport` 负责 freeglut 键鼠输入、按键脉冲、按帧截止时间补足间隔的定时器、DPI 感知、reshape 跟踪与 CPU 帧缓冲显示（同尺寸 1:1，不同尺寸双线性等比居中）。
 - `src/raytrace/RayTextures.*`、`RayLighting.*`、`RayIndirect.*`：光追不再跳过 `opacity < 1` 材质，加载全部 16 个材质贴图槽并按 alpha 合成；主射线、间接反射射线与阴影射线遇到半透明表面时累计透射率后继续传播（半透明路径最多 16 层），未穿透则返回硬阴影。光追视图仍复用纯 CPU 实现，在 `showroom` 内按 `P` 对当前帧取快照；320×240 画布中居中渲染 320×180 有效画面，与实时相机保持同一 16:9 投影参数，直接/一次镜面间接由 `I` 切换。
 - `src/nav/Minimap.*`：小地图尺寸按当前帧缓冲短边做比例缩放，动态分辨率帧拍与静止细化帧在屏幕上的物理尺寸一致；`drawGalleryMinimap` 接收当前挡光板中心与绕 Y 朝向，紫色挡光板标记随主程序中的位置和旋转实时更新。
-- `tests/final/final_smoke.cpp` 增加整合冒烟与性能基准，CMake 目标为 `final_smoke_tests`。M25 三组对照实验随后由独立的 `src/experiment/` 与 `m25_experiments` 完成，不改变 `final_smoke_tests` 的整合断言或计数。
+- `tests/final/final_smoke.cpp` 增加整合冒烟与性能基准，CMake 目标为 `final_smoke_tests`。M25 三组对照实验随后由独立的 `src/experiment/` 与 `showroom_experiments` 完成，不改变 `final_smoke_tests` 的整合断言或计数。
 
 ## 环境要求
 
@@ -322,11 +322,11 @@ cmake --build --preset release
 .\build\debug\ray_indirect_preview.exe .\indirect.ppm
 
 # M25 三组对照实验（Release 默认输出到 experiments/；也可传一个自定义输出目录）
-cmake --build --preset release --target m25_experiments
-.\build\release\m25_experiments.exe
+cmake --build --preset release --target showroom_experiments
+.\build\release\showroom_experiments.exe
 ```
 
-`m25_experiments` 成功退出码为 0，并输出 `M25 experiments complete: <目录>`；缺资源或内部断言失败返回非零。它只写 `experiments/` 下的 7 张 PNG 和 3 份 `expN_log.txt`，不覆盖 7 份手写预测/记录/索引文档。详细说明见 [docs/guides/M25-experiments-api.md](docs/guides/M25-experiments-api.md)。
+`showroom_experiments` 成功退出码为 0，并输出 `showroom experiments complete: <目录>`；缺资源或内部断言失败返回非零。它只写 `experiments/` 下的 7 张 PNG 和 3 份 `expN_log.txt`，不覆盖 7 份手写预测/记录/索引文档。详细说明见 [docs/guides/M25-experiments-api.md](docs/guides/M25-experiments-api.md)。
 
 ### 测试
 
@@ -492,7 +492,7 @@ M23 的正式直接光追图为 ![M23 直接光照与硬阴影光追图](docs/im
 
 M24 的一次镜面间接光追图为 ![M24 一次镜面间接光追图](docs/images/m24-indirect-lighting.png)，由交付的 `ray_indirect_preview.exe` 在 960×540 分辨率输出 PPM 后转存 PNG，不是实时窗口截图。图中在 M23 的直接光/硬阴影上叠加一次镜面倒影：展台、角座、地面和展品按各自 `specular` 权重反射邻物，反射命中只用 M23 直接光二次着色，未出现重复套娃。`ray_indirect_preview` 输出 `M24 preview: 960x540, 518400 primary rays, 518400 hits, 0 misses`、`M24 preview: 518144 reflection rays, 518144 hits, 0 misses`、`M24 preview: 991950 shadow rays, 37324 blocked`、`M24 preview: opaque geometry 63954 triangles, 32767 nodes, maxDepth 14, 9 textures loaded, 2 translucent materials skipped`；`ray_indirect_tests` 38 项全部通过，完整重建 `[148/148]` 无警告，二十三套回归合计 914 项、0 失败。与 M23 交付图比较，MAE 12.7552/255、RMSE 20.4140、PSNR 21.93 dB（以 M23 为参考），平均通道值 158.5029→171.2581，变化来自一次反射的亮度/倒影而非误差。M24 仍是离线核心库和 CLI，实时窗口仍运行 M21 标题/交互。
 
-M25 三组对照实验的正式证据在 `experiments/`：实验 1 为 ![近裁剪前](experiments/exp1_clip/before.png) 与 ![近裁剪后](experiments/exp1_clip/after.png)（固定 5 m 眼距、`nearZ` 0.5→4.0；前右角被近平面切掉后 UV 连续）；实验 2 为 ![阴影遮挡](experiments/exp2_shadow/before_shadowed.png) 与 ![挡光板移开后受光](experiments/exp2_shadow/after_lit.png)（P 点 `storedDepth 1.854278→4.271007`、光距 `4.272002`、`visibility 0→1`、P 像素 `(27,25,23,255)→(193,168,138,255)`）；实验 3 为 ![反射命中红盒](experiments/exp3_indirect/before_red_hit.png)、![反射命中绿盒](experiments/exp3_indirect/after_green_hit.png) 与 ![无反射直接光对照](experiments/exp3_indirect/direct_only.png)（中心线性总色 `(0.222578,0.162169,0.184221)→(0.176525,0.501402,0.226366)`，中心像素 `(57,41,47,255)→(45,128,58,255)`，反射命中 `near_red@t=1.356225→far_green@t=3.056225`）。`m25_experiments` Debug 与 Release 均运行成功；Release 连续两次运行的 7 PNG + 3 日志 SHA-256 完全一致；全量 24 套测试两侧均为 973 项通过，不新增单元测试计数。M25 是独立无窗口命令行程序，不改变 `showroom` 实时窗口行为。
+M25 三组对照实验的正式证据在 `experiments/`：实验 1 为 ![近裁剪前](experiments/exp1_clip/before.png) 与 ![近裁剪后](experiments/exp1_clip/after.png)（固定 5 m 眼距、`nearZ` 0.5→4.0；前右角被近平面切掉后 UV 连续）；实验 2 为 ![阴影遮挡](experiments/exp2_shadow/before_shadowed.png) 与 ![挡光板移开后受光](experiments/exp2_shadow/after_lit.png)（P 点 `storedDepth 1.854278→4.271007`、光距 `4.272002`、`visibility 0→1`、P 像素 `(27,25,23,255)→(193,168,138,255)`）；实验 3 为 ![反射命中红盒](experiments/exp3_indirect/before_red_hit.png)、![反射命中绿盒](experiments/exp3_indirect/after_green_hit.png) 与 ![无反射直接光对照](experiments/exp3_indirect/direct_only.png)（中心线性总色 `(0.222578,0.162169,0.184221)→(0.176525,0.501402,0.226366)`，中心像素 `(57,41,47,255)→(45,128,58,255)`，反射命中 `near_red@t=1.356225→far_green@t=3.056225`）。`showroom_experiments` Debug 与 Release 均运行成功；Release 连续两次运行的 7 PNG + 3 日志 SHA-256 完全一致；全量 24 套测试两侧均为 973 项通过，不新增单元测试计数。M25 是独立无窗口命令行程序，不改变 `showroom` 实时窗口行为。
 
 如果重新配置时报缓存错误，删除 `build/debug`（被 `.gitignore` 忽略的构建目录）后重新执行 `cmake --preset debug`。
 
@@ -540,7 +540,7 @@ M25 三组对照实验的正式证据在 `experiments/`：实验 1 为 ![近裁�
 | `Esc` | 退出程序 |
 | 关闭窗口按钮 | 退出程序 |
 
-按住多个移动键时按合成方向等速移动，遇到房间安全盒边界会停住。路线模式忽略移动/转向按键，按 `T` 退回手动后从当前姿态继续。按 `M` 只切换右上角二维导航小地图，不暂停计时器或修改相机；小地图按帧缓冲分辨率等比例缩放（480×270 交互帧、960×540 预览帧与原生细化帧在屏幕上的面板物理大小一致），挡光板紫色标记跟随 `F` 调整后的实际位置与旋转。当 `F` 选中的是主灯时，`W/A/S/D` 与 `Q/E` 移动灯（高度受 0.35–4.7 m 限制）；选中挡光板时，`W/A/S/D` 水平移动、`Q/E` 下降/上升（底面高度 0–3.4 m）、`←/→` 绕 Y 轴旋转，`R` 恢复其初始位置与 90° 朝向。挡光板朝向由 `galleryBaffleHorizontalLimits(yaw)` 控制到房间半宽减半的板长再留 0.08 m 余量，所以默认 90° 时水平限位仍为 ±5.2，转到接近 0° 时会随其宽边投影自动收紧。每次移动或旋转都会重建主灯相机、深度图和阴影绑定，旋转同时更新小地图线段方向。光追视图使用进入瞬间的相机、灯光、挡光板位置/朝向和阴影开关状态，按 `I` 会在相同状态下重新计算直接光图与一次镜面图，按 `P` 退出后继续实时操作。连续移动或旋转时程序按 480×270 交互分辨率渲染；停稳后先重建 1024×1024 阴影图并以 960×540 输出快速预览，再在下一空闲帧按窗口原生物理像素 1:1 细化。光追画布为 320×240，有效光线区域 320×180 居中，上下各 30 像素黑边；该有效画面沿用实时相机 16:9 投影，不改变 FOV/视点。三组对照实验由独立的无窗口命令行程序 `m25_experiments` 完成，不向实时/光追窗口添加实验按键，也不改变实时窗口的 24 套 973 项测试计数。
+按住多个移动键时按合成方向等速移动，遇到房间安全盒边界会停住。路线模式忽略移动/转向按键，按 `T` 退回手动后从当前姿态继续。按 `M` 只切换右上角二维导航小地图，不暂停计时器或修改相机；小地图按帧缓冲分辨率等比例缩放（480×270 交互帧、960×540 预览帧与原生细化帧在屏幕上的面板物理大小一致），挡光板紫色标记跟随 `F` 调整后的实际位置与旋转。当 `F` 选中的是主灯时，`W/A/S/D` 与 `Q/E` 移动灯（高度受 0.35–4.7 m 限制）；选中挡光板时，`W/A/S/D` 水平移动、`Q/E` 下降/上升（底面高度 0–3.4 m）、`←/→` 绕 Y 轴旋转，`R` 恢复其初始位置与 90° 朝向。挡光板朝向由 `galleryBaffleHorizontalLimits(yaw)` 控制到房间半宽减半的板长再留 0.08 m 余量，所以默认 90° 时水平限位仍为 ±5.2，转到接近 0° 时会随其宽边投影自动收紧。每次移动或旋转都会重建主灯相机、深度图和阴影绑定，旋转同时更新小地图线段方向。光追视图使用进入瞬间的相机、灯光、挡光板位置/朝向和阴影开关状态，按 `I` 会在相同状态下重新计算直接光图与一次镜面图，按 `P` 退出后继续实时操作。连续移动或旋转时程序按 480×270 交互分辨率渲染；停稳后先重建 1024×1024 阴影图并以 960×540 输出快速预览，再在下一空闲帧按窗口原生物理像素 1:1 细化。光追画布为 320×240，有效光线区域 320×180 居中，上下各 30 像素黑边；该有效画面沿用实时相机 16:9 投影，不改变 FOV/视点。三组对照实验由独立的无窗口命令行程序 `showroom_experiments` 完成，不向实时/光追窗口添加实验按键，也不改变实时窗口的 24 套 973 项测试计数。
 
 ## Git 协作约定
 
@@ -581,7 +581,7 @@ git diff --check
 - [x] Phase 5：阴影比较、可移动灯光和挡光物体（M14 光源深度图 24 项、M15 阴影比较 18 项已完成；主灯与挡光板已接入可移动交互并实时重建阴影）
 - [x] Phase 6：M16 房间几何（23 项）、M17 椭圆自由曲面展台（23 项）、M18 角座/挡光板与 9 件展品摆放（25 项）、M19 相机漫游与键盘观察（33 项）、M20 Bézier 样条参观路线与停靠控制（57 项）、M21 二维导航小地图与 CPU 二维绘制（62 项）已完成（二十套合计 734 项）
 - [x] Phase 7：M22 射线生成、解析求交与 BVH 最近命中（97 项）、M23 基色贴图、Blinn–Phong 直接光照与硬阴影光追（57 项）、M24 一次镜面间接光与离线出图（38 项）已完成；2026-12-31 最终整合将实时窗口、场景纹理/透明、交互光照/阴影/深度图、当前漫游帧 CPU 光追与展台密度调节接入，并新增 `final_smoke_tests`（28 项）；同日后续完成显示链路（DPI 感知、1:1/双线性等比显示、移动固定像素预算）与纹理 Mipmap/双线性/三线性过滤，并完成交互性能收尾（灯/挡光板拖动进入 480×270 交互帧、拖动阴影图 256→停稳 1024；`final_smoke_tests` 33 项）；随后停稳显示改为“先 960×540 快速预览、再按窗口原生物理像素 1:1 细化”，不再设固定停稳像素上限；Gamma 色彩管线曾短暂接入，经确认后于同日撤销，测试保持为二十四套合计 966 项；随后为挡光板补齐升降与绕 Y 轴旋转（`R` 同时复位位置与朝向，小地图标记同步旋转），小地图 63 项、`final_smoke_tests` 39 项，二十四套合计 973 项
-- [x] Phase 8：三个对照实验与记录——M25 独立 `m25_experiments` 完成；近裁剪/UV、阴影可见性、一次镜面间接光三组各含预测、前后 PNG、数值日志与模板记录；Release 复跑确定性通过，既有 24 套 973 项测试无回归
+- [x] Phase 8：三个对照实验与记录——M25 独立 `showroom_experiments` 完成；近裁剪/UV、阴影可见性、一次镜面间接光三组各含预测、前后 PNG、数值日志与模板记录；Release 复跑确定性通过，既有 24 套 973 项测试无回归
 - [ ] Phase 9：工程整理、复现说明和验收演练
 
 ## 模块负责人

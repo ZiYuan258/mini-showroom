@@ -1,4 +1,4 @@
-#include "experiment/M25ClipExperiment.h"
+#include "experiment/ClipExperiment.h"
 
 #include "core/math/Mat4.h"
 #include "core/math/Vec.h"
@@ -12,7 +12,7 @@
 #include <sstream>
 #include <utility>
 
-namespace m25
+namespace experiment
 {
 namespace
 {
@@ -94,7 +94,7 @@ Scene makeClipScene(const std::string &assetDirectory, Camera camera)
 
     const std::filesystem::path texturePath =
         std::filesystem::path(assetDirectory) / "textures" / "floor_marble_tiles.jpg";
-    Mesh floor = makeFloorMesh(1.5F, 3.0F, "m25_exp1_floor", Vec3{0.92F, 0.92F, 0.92F},
+    Mesh floor = makeFloorMesh(1.5F, 3.0F, "clip_floor", Vec3{0.92F, 0.92F, 0.92F},
                                Vec3{0.08F, 0.08F, 0.08F}, 24.0F, texturePath.string());
     const std::size_t floorMesh = scene.addMesh(std::move(floor));
     MeshInstance instance;
@@ -341,4 +341,4 @@ bool buildClipExperimentArtifacts(const std::string &assetDirectory,
     return true;
 }
 
-} // namespace m25
+} // namespace experiment

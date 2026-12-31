@@ -1,4 +1,4 @@
-#include "experiment/M25IndirectExperiment.h"
+#include "experiment/IndirectExperiment.h"
 
 #include "core/math/Mat4.h"
 #include "core/math/Vec.h"
@@ -19,7 +19,7 @@
 #include <sstream>
 #include <utility>
 
-namespace m25
+namespace experiment
 {
 namespace
 {
@@ -642,4 +642,4 @@ bool buildIndirectExperimentArtifacts(const std::string & /*assetDirectory*/,
     return true;
 }
 
-} // namespace m25
+} // namespace experiment

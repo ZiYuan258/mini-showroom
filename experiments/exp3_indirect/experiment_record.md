@@ -1,6 +1,6 @@
 # 实验 3 实验记录：一次镜面间接光与目标可见性
 
-> 对应预测：[prediction.md](prediction.md) ｜ 返回 [M25 实验索引](../README.md) ｜ 运行入口：`build\release\m25_experiments.exe`（2026-12-31，Release）
+> 对应预测：[prediction.md](prediction.md) ｜ 返回 [M25 实验索引](../README.md) ｜ 运行入口：`build\release\showroom_experiments.exe`（2026-12-31，Release）
 
 ## 实验编号与名称
 
@@ -26,7 +26,7 @@
 
 ### 对象编号、采样位置与运行入口
 
-- 运行入口：`D:\PBL\build\release\m25_experiments.exe`。
+- 运行入口：`D:\PBL\build\release\showroom_experiments.exe`。
 - 固定采样：320×180 图中心像素 `(160,90)`；`shadeRayIndirect` 中心 1 条主射线 + 1 条反射射线；`renderRayIndirect` 整幅各 57,600 像素。
 - 对象：镜面地板实例 `mirror_receiver`（`meshIndex=0`）；目标盒实例 `near_red`、`far_green`；均由 `makeBoxMesh` 生成 `Ks=0` 的哑光材质，故最终颜色仅来自镜面地板直接光 + `Ks=0.62` 乘目标盒直接光。
 - 证据：`before_red_hit.png`、`after_green_hit.png`、`direct_only.png`（均为 320×180）与 `exp3_log.txt`。
@@ -111,6 +111,6 @@
 
 - **用课程原理解释**：一次镜面间接光在首个不透明命中点 `M` 叠加反射项：`R = D - 2(D·N)N`，反射射线从 `M` 沿 `R` 找最近命中，调用一次直接光照得到反弹点颜色，再按镜面材质的逐通道 `Ks` 加权。`near_red` 与 `far_green` 恰好沿同一条反射路径前后摆放，且都置于相机视锥上方，因此相机主射线只看到镜面地板，两个盒子只能经反射出现。平移红盒前后，主射线命中镜面与镜面直接光都不变，唯一变化是反射射线首先撞到谁：BEFORE 撞 `near_red`（red Kd 主导，绿色通道极小）→ 总色偏红；AFTER 红盒离开路径，撞 `far_green`（绿色 Kd 主导）→ 总色偏绿。由于两盒材质 `Ks=0`，被反弹照射时看不到它们自身的高光，颜色直接由 diffuse 与灯决定。关闭反射时 `renderRayIndirect(false,false)` 的输出只依赖直接光，所以整幅直接光帧逐像素不变，图上中心方块消失；开门见山地说，可见的只是镜面地板上的一块反射色。
 - **首个异常量**：无。若把“中心反射命中目标的 `t`”作为预测首量，实测 1.356225→3.056225 与解析预测完全一致；直接光帧差异 0、间接光中心字节与预测逐值一致。
-- **是否改了程序**：**否**；未调整 `RayIndirect`、`RayLighting` 或灯/材质以凑结果。预测阶段只按解析公式在 `pbl/qa/predict_m25.py` 中算期望值，实验代码 `M25IndirectExperiment.cpp` 把“唯一变化量”固定为 `near_red` 中心 +3.2。
-- **修改位置**：无修 bug；实现文件 `src/experiment/M25IndirectExperiment.cpp`，调用现有 `renderRayIndirect`、`shadeRayDirect`、`shadeRayIndirect`、`traceRayDirectPath`。
+- **是否改了程序**：**否**；未调整 `RayIndirect`、`RayLighting` 或灯/材质以凑结果。预测阶段只按解析公式在 `pbl/qa/predict_m25.py` 中算期望值，实验代码 `IndirectExperiment.cpp` 把“唯一变化量”固定为 `near_red` 中心 +3.2。
+- **修改位置**：无修 bug；实现文件 `src/experiment/IndirectExperiment.cpp`，调用现有 `renderRayIndirect`、`shadeRayDirect`、`shadeRayIndirect`、`traceRayDirectPath`。
 - **复验结果**：同一 Release 程序连续运行两次，`before_red_hit.png`、`after_green_hit.png`、`direct_only.png`、`exp3_log.txt` 的 SHA-256 一致；Debug 自检也输出同样的中心颜色与命中 `t`。`ray_tests` 97 项、`ray_lighting_tests` 57 项、`ray_indirect_tests` 38 项、`final_smoke_tests` 39 项在 Debug/Release 全部通过。

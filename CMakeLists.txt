@@ -183,15 +183,15 @@ add_executable(final_smoke_tests tests/final/final_smoke.cpp)
 target_link_libraries(final_smoke_tests PRIVATE showroom_core)
 target_compile_definitions(final_smoke_tests PRIVATE SHOWROOM_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets")
 
-add_executable(m25_experiments
-    src/experiment/m25_main.cpp
-    src/experiment/M25Experiments.cpp
-    src/experiment/M25Common.cpp
-    src/experiment/M25ClipExperiment.cpp
-    src/experiment/M25ShadowExperiment.cpp
-    src/experiment/M25IndirectExperiment.cpp)
-target_link_libraries(m25_experiments PRIVATE showroom_core)
-target_compile_definitions(m25_experiments PRIVATE
+add_executable(showroom_experiments
+    src/experiment/experiment_main.cpp
+    src/experiment/Experiments.cpp
+    src/experiment/Common.cpp
+    src/experiment/ClipExperiment.cpp
+    src/experiment/ShadowExperiment.cpp
+    src/experiment/IndirectExperiment.cpp)
+target_link_libraries(showroom_experiments PRIVATE showroom_core)
+target_compile_definitions(showroom_experiments PRIVATE
     SHOWROOM_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets"
     SHOWROOM_EXPERIMENT_DIR="${CMAKE_SOURCE_DIR}/experiments")
 
@@ -225,7 +225,7 @@ if(MSVC)
     target_compile_options(ray_indirect_tests PRIVATE /W4 /utf-8)
     target_compile_options(ray_indirect_preview PRIVATE /W4 /utf-8)
     target_compile_options(final_smoke_tests PRIVATE /W4 /utf-8)
-    target_compile_options(m25_experiments PRIVATE /W4 /utf-8)
+    target_compile_options(showroom_experiments PRIVATE /W4 /utf-8)
 else()
     target_compile_options(showroom_core PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(showroom PRIVATE -Wall -Wextra -Wpedantic)
@@ -256,5 +256,5 @@ else()
     target_compile_options(ray_indirect_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(ray_indirect_preview PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(final_smoke_tests PRIVATE -Wall -Wextra -Wpedantic)
-    target_compile_options(m25_experiments PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(showroom_experiments PRIVATE -Wall -Wextra -Wpedantic)
 endif()

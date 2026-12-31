@@ -4,12 +4,12 @@
 
 ## 这一层是什么
 
-M25 是课程要求的三组单变量对照实验的**无窗口 CPU 命令行程序**，CMake 目标为 `m25_experiments`（Windows：`build/debug/m25_experiments.exe`、`build/release/m25_experiments.exe`）。它不创建 OpenGL/GLUT 窗口，不驱动展厅交互，只链接 `showroom_core`，直接调用课程模块的公开接口，在内存 `Framebuffer` 上生成 7 张 PNG 和 3 份数值日志，再由 `main` 写入 `experiments/`。
+M25 是课程要求的三组单变量对照实验的**无窗口 CPU 命令行程序**，CMake 目标为 `showroom_experiments`（Windows：`build/debug/showroom_experiments.exe`、`build/release/showroom_experiments.exe`）。它不创建 OpenGL/GLUT 窗口，不驱动展厅交互，只链接 `showroom_core`，直接调用课程模块的公开接口，在内存 `Framebuffer` 上生成 7 张 PNG 和 3 份数值日志，再由 `main` 写入 `experiments/`。
 
 设计边界：
 
 - 不复制一份简化裁剪/光栅/光追来“演示结论”；三组实验分别调用真实的 `clipTriangle` / `projectPolygon`、`drawScene` / `renderLightDepthMap` / `shadowVisibilityPrepared`、`renderRayIndirect` / `shadeRayIndirect` / `traceRayDirectPath`。
-- 不依赖桌面、鼠标、物理键盘或第三方写图库。`M25Common` 的 PNG 编码器只使用标准库 zlib stored block 生成 8 位 RGBA，不引入新依赖。
+- 不依赖桌面、鼠标、物理键盘或第三方写图库。`Common` 的 PNG 编码器只使用标准库 zlib stored block 生成 8 位 RGBA，不引入新依赖。
 - **不做 sRGB 解码/编码**，与主程序/光追当前约定一致；颜色是线性光照结果直接 `clamp(0,1)*255` 量化，避免把色彩管线变更混入对照实验。
 - M25 是独立证据程序，**不注册为第 25 套单元测试**；既有 24 套测试的计数（973 项）保持不变。程序内部有 `[PASS]` 自检断言，但不能替代单元测试。
 
@@ -18,17 +18,17 @@ M25 是课程要求的三组单变量对照实验的**无窗口 CPU 命令行程
 ```powershell
 Set-Location D:\PBL
 cmake --preset release
-cmake --build --preset release --target m25_experiments
-.\build\release\m25_experiments.exe
+cmake --build --preset release --target showroom_experiments
+.\build\release\showroom_experiments.exe
 ```
 
 可选输出目录（第二个命令行参数省略时用 CMake 注入的 `SHOWROOM_EXPERIMENT_DIR`，即源码树 `experiments/`）：
 
 ```powershell
-.\build\release\m25_experiments.exe D:\temp\m25-check
+.\build\release\showroom_experiments.exe D:\temp\experiment-check
 ```
 
-成功时标准输出最后一行 `M25 experiments complete: <outputDirectory>`，退出码 0；失败时标准错误 `M25 experiments failed: <原因>`，退出码 1。输入只有可执行文件接收的 `assetDirectory` 与 `outputDirectory`；`m25_main.cpp` 只接受 0 或 1 个额外参数（`argc≤2`）。
+成功时标准输出最后一行 `showroom experiments complete: <outputDirectory>`，退出码 0；失败时标准错误 `showroom experiments failed: <原因>`，退出码 1。输入只有可执行文件接收的 `assetDirectory` 与 `outputDirectory`；`experiment_main.cpp` 只接受 0 或 1 个额外参数（`argc≤2`）。
 
 默认 `experiments/` 中预先存在：
 
@@ -59,8 +59,8 @@ cmake --build --preset release --target m25_experiments
 ### 统一入口
 
 ```cpp
-// src/experiment/M25Experiments.h
-bool runM25Experiments(const std::string &assetDirectory,
+// src/experiment/Experiments.h
+bool runExperiments(const std::string &assetDirectory,
                        const std::string &outputDirectory,
                        std::string *error = nullptr);
 ```
@@ -70,7 +70,7 @@ bool runM25Experiments(const std::string &assetDirectory,
 - `error`：失败时写入可读原因；返回 `false` 时调用方不应把本次运行视为有效证据。
 - `main` 通过 `SHOWROOM_ASSET_DIR` 与 `SHOWROOM_EXPERIMENT_DIR` 两个 CMake 编译宏取得默认路径；未定义时分别退回相对路径 `assets`、`experiments`。
 
-### 公共工具（`src/experiment/M25Common.h`，命名空间 `m25`）
+### 公共工具（`src/experiment/Common.h`，命名空间 `experiment`）
 
 ```cpp
 using Bytes = std::vector<unsigned char>;
@@ -94,7 +94,7 @@ bool addPng(Artifacts &artifacts, const std::string &relativePath,
 ### 三组实验构建函数
 
 ```cpp
-// 各模块头文件 include "experiment/M25Common.h"；全部在 namespace m25
+// 各模块头文件 include "experiment/Common.h"；全部在 namespace experiment
 bool buildClipExperimentArtifacts(const std::string &assetDirectory,
                                   Artifacts &artifacts, std::string &error);
 bool buildShadowExperimentArtifacts(const std::string &assetDirectory,
@@ -103,14 +103,14 @@ bool buildIndirectExperimentArtifacts(const std::string &assetDirectory,
                                       Artifacts &artifacts, std::string &error);
 ```
 
-三个函数都在本模块内完成“固定夹具 → 对照运行 → 自检断言 → 生成日志文本/内存图片”；任一失败返回 `false` 并写入 `error`。`runM25Experiments` 依次调用三者，全部成功后才写盘。
+三个函数都在本模块内完成“固定夹具 → 对照运行 → 自检断言 → 生成日志文本/内存图片”；任一失败返回 `false` 并写入 `error`。`runExperiments` 依次调用三者，全部成功后才写盘。
 
 ## 三组实验的约定
 
 ### 实验 1：近裁剪与 UV 连续性
 
 - 相机固定 `eye = normalize(0, 2.4, sqrt(25 - 2.4²)) * 5`、`target=(0,0,0)`、`fovY=60°`、`aspect=960/540`、`far=50`；**BEFORE `nearZ=0.5` → AFTER `nearZ=4.0`**，其他任何参数不变。
-- 只观察 `meshIndex=0 / faceIndex=0 = (v0,v2,v3)`：世界 `v0=(-1.5,0,-1.5)`、`v2=(1.5,0,1.5)`、`v3=(1.5,0,-1.5)`，在 `M25ClipExperiment` 中逐顶点调用 `transformPoint`、`halfSpaceDistance(Near,...)`、`clipTriangle`、`projectPolygon`，同时用 `drawScene` 画全场景帧。
+- 只观察 `meshIndex=0 / faceIndex=0 = (v0,v2,v3)`：世界 `v0=(-1.5,0,-1.5)`、`v2=(1.5,0,1.5)`、`v3=(1.5,0,-1.5)`，在 `ClipExperiment` 中逐顶点调用 `transformPoint`、`halfSpaceDistance(Near,...)`、`clipTriangle`、`projectPolygon`，同时用 `drawScene` 画全场景帧。
 - 断言：BEFORE `clipped=0`、3 顶点、1 个屏幕三角形；AFTER `clipped=1`、`vertices=4`、`cutParameters=2`、两个切点参数在期望值容差内、UV 连续且 `screenTriangles=2`；`opaqueFragments` 为正且不过度放大。
 - **计划偏差（必须保留说明）**：初版计划写“沿方向把相机从 5 m 移到 0.35 m，仅切 Near，预测 4 顶点/2 三角形”。完整视锥验算表明 0.35 m 时 Right/Bottom 也会切该面，实际会是 5 顶点/3 三角形/4 个 cut；不能当“只观察近裁剪”的单变量。正式装置改为固定 eye 距离 5 m，仅调 `nearZ` 0.5→4.0，使 `v0/v3` 在内、`v2` 在外，2 个 cut 全部来自 Near 平面。`exp1_log.txt` 与记录保留该偏差说明，不得把 0.35 m 的结果写成旧计划。
 
@@ -133,13 +133,13 @@ bool buildIndirectExperimentArtifacts(const std::string &assetDirectory,
 
 ## 产物写入与失败约定
 
-- `M25Experiments.cpp` 先在内存 `Artifacts` 中收齐三组全部文本/PNG，再按 `relativePath` 创建父目录并写文件；记录 `writtenFiles`，若中途失败只删除**本轮已写出的文件**，不触碰 `prediction.md`、`experiment_record.md`、`README.md`。
+- `Experiments.cpp` 先在内存 `Artifacts` 中收齐三组全部文本/PNG，再按 `relativePath` 创建父目录并写文件；记录 `writtenFiles`，若中途失败只删除**本轮已写出的文件**，不触碰 `prediction.md`、`experiment_record.md`、`README.md`。
 - PNG 为自写最小合法实现：签名 `89 50 4E 47 0D 0A 1A 0A`，`IHDR`（8 位、color type 6 RGBA）、`IDAT` 用 zlib `stored` 块（长度字段 + `~length` + 原始扫描线数据）、每行首字节 0 表示 filter None、`IEND`。每个 chunk 都有正确的长度字段与 CRC32。
 - 日志中的 `[PASS]` 是实验自检断言，不是单元测试计数。更改断言或夹具时，必须同步 `prediction.md`（若改变预测）、`experiment_record.md`、本文件与 `experiments/README.md`。
 
 ## 验证与证据（2026-12-31）
 
-- 构建：`cmake --build build/debug --config Debug`、`cmake --build build/release --config Release` 全部目标均成功；`m25_experiments` 是 Release/Debug 均有的可执行目标。
+- 构建：`cmake --build build/debug --config Debug`、`cmake --build build/release --config Release` 全部目标均成功；`showroom_experiments` 是 Release/Debug 均有的可执行目标。
 - 运行：Debug 自检通过；Release 默认目录连续运行两次，退出码均为 0，10 个证据文件（7 PNG + 3 日志）两次 SHA-256 完全一致。
 - Release 关键实测：
   - 实验 1：BEFORE `clipped=0/vertices=3/cuts=0/screenTriangles=1/opaqueFragments=43408`；AFTER `clipped=1/vertices=4/cuts=2/screenTriangles=2/opaqueFragments=33538`；cut 参数 `0.879967/0.120033`，新交点 UV `(2.639902,2.639902)/(3,2.639902)`。
@@ -151,8 +151,8 @@ bool buildIndirectExperimentArtifacts(const std::string &assetDirectory,
 
 ## 后续怎么用
 
-1. 需要复查/重新出证据时，执行 `.\build\release\m25_experiments.exe`；如只想试跑，传入临时输出目录，避免污染 `experiments/` 正式文件。
-2. 若新增实验：在 `src/experiment/` 新建模块、沿用“内存产物 + 自检断言 + 先预测后运行”的约定，更新 `M25Experiments.cpp`、CMake 目标、`experiments/README` 与本指南；不要篡改既有三组单变量。
+1. 需要复查/重新出证据时，执行 `.\build\release\showroom_experiments.exe`；如只想试跑，传入临时输出目录，避免污染 `experiments/` 正式文件。
+2. 若新增实验：在 `src/experiment/` 新建模块、沿用“内存产物 + 自检断言 + 先预测后运行”的约定，更新 `Experiments.cpp`、CMake 目标、`experiments/README` 与本指南；不要篡改既有三组单变量。
 3. 若调整实验断言/参数，先更新 `prediction.md` 再重编运行；记录里必须保留“首个差异/是否修 bug”的判断，不能把结果导向的改参伪装成预测。
 4. 若未来改变色彩管线（例如重新讨论 Gamma），三组实验都需明确在新管线下重出证据并在 `prediction.md`/记录中注明；当前交付不启用。
 
