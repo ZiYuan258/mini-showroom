@@ -1,3 +1,6 @@
+// 负责人：杨浙轩
+// 分工：同相机位置 CPU 光追——三角形/球/AABB 求交、光线与轴对齐包围盒相交、最近命中和阴影射线等几何求交基础。
+
 #pragma once
 
 #include "raytrace/Ray.h"

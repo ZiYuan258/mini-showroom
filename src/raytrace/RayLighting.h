@@ -1,3 +1,6 @@
+// 负责人：杨浙轩
+// 分工：同相机位置 CPU 光追——光追纹理加载、命中表面属性恢复、直接 Blinn–Phong 光照、硬阴影射线、透明 alpha 处理与离线直接光出图。
+
 #pragma once
 
 #include "core/framebuffer/Framebuffer.h"

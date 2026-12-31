@@ -1,3 +1,6 @@
+// 负责人：杨浙轩
+// 分工：同相机位置 CPU 光追——把场景实例展开为世界空间三角形并构建 BVH，提供最近命中、遮挡测试与场景查询。
+
 #pragma once
 
 #include "raytrace/Intersect.h"

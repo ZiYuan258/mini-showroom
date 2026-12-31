@@ -1,3 +1,6 @@
+// 负责人：金思睿
+// 分工：场景几何与资源——OBJ/MTL 读取、顶点/面/材质结构、网格生成辅助与包围盒/几何统计。
+
 #pragma once
 
 #include "core/math/Vec.h"

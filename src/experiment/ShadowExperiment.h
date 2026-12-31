@@ -1,3 +1,6 @@
+// 负责人：徐晟轩
+// 分工：纹理、阴影与光照（交互式光照）——实验二固定接收点 P 的阴影图深度、bias、可见性与像素亮度对照（挡光板平移单变量）。
+
 #pragma once
 
 #include "experiment/Common.h"

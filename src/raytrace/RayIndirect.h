@@ -1,3 +1,6 @@
+// 负责人：杨浙轩
+// 分工：同相机位置 CPU 光追——一次镜面反射方向计算、至多一次间接光的着色与离线帧生成，以及射线命中统计。
+
 #pragma once
 
 #include "core/framebuffer/Framebuffer.h"

@@ -588,21 +588,21 @@ git diff --check
 
 | 模块 | 负责人 | 主要文件 |
 |---|---|---|
-| 构建与窗口层 | 待填写 | `src/main.cpp`、`CMakeLists.txt` |
-| 数学与核心类型 | 待填写 | `src/core/math/` |
-| 图像与纹理加载 | 待填写 | `src/core/image/` |
-| 帧缓冲与深度测试 | 待填写 | `src/core/framebuffer/`、`src/core/draw/`（M21 二维画布） |
-| 窗口与显示 | 待填写 | `src/app/Viewport.h/.cpp` |
-| OBJ/MTL 读取 | 待填写 | `src/geometry/Mesh.h/.cpp` |
-| 几何生成与展品摆放 | 待填写 | `src/geometry/EllipsePlinth.h/.cpp`（M17 已完成）、`src/geometry/StageProps.h/.cpp`、`src/geometry/ExhibitLayout.h/.cpp`（M18 已完成） |
-| 场景与相机 | 待填写 | `src/scene/`（M19 `CameraController.h/.cpp` 已完成） |
-| 变换、裁剪与光栅化 | 待填写 | `src/render/` |
-| 光照、纹理与阴影 | 待填写 | `src/shading/`（M13 局部光照、M15 `shadePointShadowed`）、`src/shadow/`（M14 光源深度图、M15 阴影比较）、`src/core/image/`、`src/render/` |
-| 光追与间接光 | 待填写 | `src/raytrace/`（M22 `Ray`/`Intersect`/`RayScene`、M23 `RayLighting`、M24 `RayIndirect` 已完成） |
-| 漫游与二维导航 | 待填写 | `src/scene/CameraController.h/.cpp`（M19 键盘漫游已完成）、`src/nav/`（M20 TourRoute/TourPlayer、M21 Minimap 已完成） |
-| 实验与验证 | 待填写 | `src/experiment/`、`experiments/`（M25 已完成：三组预测/记录/7 PNG/3 日志；独立 CLI 不计入 24 套 973 项） |
+| 构建与窗口层 | 金思睿 | `src/main.cpp`、`CMakeLists.txt`（场景/相机接入与主循环集成） |
+| 数学与核心类型 | 许家乐 | `src/core/math/` |
+| 图像与纹理加载 | 徐晟轩 | `src/core/image/` |
+| 帧缓冲与深度测试 | 许家乐、祝俊浩 | `src/core/framebuffer/`（许家乐：颜色/深度缓冲）；`src/core/draw/`（祝俊浩：M21 二维画布） |
+| 窗口与显示 | 金思睿、祝俊浩 | `src/app/Viewport.h/.cpp`（金思睿：窗口/上屏/主循环；祝俊浩：键鼠输入映射与交互回调） |
+| OBJ/MTL 读取 | 金思睿 | `src/geometry/Mesh.h/.cpp` |
+| 几何生成与展品摆放 | 金思睿 | `src/geometry/EllipsePlinth.h/.cpp`（M17 已完成）、`src/geometry/StageProps.h/.cpp`、`src/geometry/ExhibitLayout.h/.cpp`（M18 已完成） |
+| 场景与相机 | 金思睿、祝俊浩 | `src/scene/Scene.h/.cpp`（金思睿：场景/相机数据与集成）、`src/scene/CameraController.h/.cpp`（祝俊浩：M19 漫游姿态/输入/限位） |
+| 变换、裁剪与光栅化 | 许家乐 | `src/render/`（`Transform`/`Clip`/`Backface`/`Raster`/`PipelineTypes`、`SoftwareRenderer` 的几何管线部分） |
+| 光照、纹理与阴影 | 徐晟轩 | `src/shading/`（M13 局部光照、M15 `shadePointShadowed`）、`src/shadow/`（M14 光源深度图、M15 阴影比较）、`src/core/image/`、`src/render/SoftwareRenderer` 的着色/纹理/阴影部分、`src/app/RealtimeQuality.h` 的阴影图档位 |
+| 光追与间接光 | 杨浙轩 | `src/raytrace/`（M22 `Ray`/`Intersect`/`RayScene`、M23 `RayLighting`、M24 `RayIndirect` 已完成） |
+| 漫游与二维导航 | 祝俊浩 | `src/scene/CameraController.h/.cpp`（M19 键盘漫游已完成）、`src/nav/`（M20 TourRoute/TourPlayer、M21 Minimap 已完成） |
+| 实验与验证 | 金思睿、许家乐、徐晟轩、杨浙轩 | `src/experiment/`、`experiments/`（M25 已完成：金思睿负责公共支撑/统一入口集成；许家乐、徐晟轩、杨浙轩分别负责三组实验；独立 CLI 不计入 24 套 973 项） |
 
-代码中需要在关键模块处标注实际负责人，保证现场抽问时能说明输入、输出和每部分代码的职责。
+全部 39 个项目自编头文件已在文件开头标注负责人和模块分工，多人协作的模块列全部负责人；现场抽问时可结合对应 `.cpp` 说明输入、输出和每部分代码的职责。
 
 ## 第三方组件
 

@@ -1,3 +1,6 @@
+// 负责人：祝俊浩
+// 分工：漫游与二维导航（交互控制）——帧缓冲上的矩形、线段裁剪、线段与多边形等二维图元绘制，供小地图和导航标记使用。
+
 #pragma once
 
 #include "core/framebuffer/Framebuffer.h"

@@ -1,3 +1,6 @@
+// 负责人：徐晟轩
+// 分工：纹理、阴影与光照（交互式光照）——ShadowBias、灯视图投影缓存，以及把世界坐标投到光源深度图的阴影可见性比较。
+
 #pragma once
 
 #include "core/math/Mat4.h"

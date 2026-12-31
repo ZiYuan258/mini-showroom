@@ -1,3 +1,6 @@
+// 负责人：许家乐
+// 分工：三维几何管线与光栅化——屏幕三角形有向面积、绕序与正背面判定及背面剔除。
+
 #pragma once
 
 #include "render/PipelineTypes.h"

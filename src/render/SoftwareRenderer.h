@@ -1,3 +1,6 @@
+// 负责人：许家乐、徐晟轩
+// 分工：许家乐负责实时渲染流程编排、变换/裁剪/背面剔除/光栅化与深度写入；徐晟轩负责 Flat/Gouraud/Phong 交互式光照、SceneTextures 纹理与透明混合、阴影及光源深度图显示。
+
 #pragma once
 
 #include "core/framebuffer/Framebuffer.h"

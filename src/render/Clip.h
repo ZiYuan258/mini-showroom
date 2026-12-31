@@ -1,3 +1,6 @@
+// 负责人：许家乐
+// 分工：三维几何管线与光栅化——视锥半空间距离、近裁剪面与 Sutherland–Hodgman 多边形裁剪，以及裁剪后多边形的投影拆分。
+
 #pragma once
 
 #include "render/PipelineTypes.h"

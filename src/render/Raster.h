@@ -1,3 +1,6 @@
+// 负责人：许家乐
+// 分工：三维几何管线与光栅化——重心坐标、屏幕三角形扫描与透视校正属性插值，以及片元接收和深度测试前置判断。
+
 #pragma once
 
 #include "render/PipelineTypes.h"

@@ -1,3 +1,6 @@
+// 负责人：金思睿
+// 分工：场景几何与资源（含场景/相机与主循环集成）——Camera/Light/MeshInstance/Scene 数据模型、视图与投影矩阵、场景对象添加和按名查询。
+
 #pragma once
 
 #include "core/math/Mat4.h"

@@ -1,3 +1,6 @@
+// 负责人：金思睿、祝俊浩
+// 分工：金思睿负责 freeglut 窗口、CPU 帧缓冲上屏与主循环集成；祝俊浩负责键鼠/特殊键输入映射、交互回调与漫游控制联动。
+
 #pragma once
 
 #include "core/framebuffer/Framebuffer.h"

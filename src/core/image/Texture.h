@@ -1,3 +1,6 @@
+// 负责人：徐晟轩
+// 分工：纹理、阴影与光照（交互式光照）——纹理数据与包围盒、UV 包裹、双线性/三线性与 Mipmap 采样，以及场景纹理资源的加载与查询。
+
 #pragma once
 
 #include "core/image/Image.h"

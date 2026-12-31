@@ -1,3 +1,6 @@
+// 负责人：徐晟轩
+// 分工：纹理、阴影与光照（交互式光照）——环境光加多灯 Blinn–Phong 逐点光照、带阴影的点着色，以及面法向与 Flat 着色。
+
 #pragma once
 
 #include "core/math/Vec.h"
