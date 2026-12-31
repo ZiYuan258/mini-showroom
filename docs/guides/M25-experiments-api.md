@@ -147,7 +147,7 @@ bool buildIndirectExperimentArtifacts(const std::string &assetDirectory,
   - 实验 3：中心像素 BEFORE→AFTER `(57,41,47,255)→(45,128,58,255)`，direct-only 中心 `(37,39,45,255)`；中心反射命中 `near_red@t=1.356225 → far_green@t=3.056225`；整幅 `reflectionHits 1760→997`，直接光帧 `colorDifferent=0`。
 - 人工目视：7 张图均能正常解码并清晰显示预期现象（BEFORE 完整居中地板→AFTER 近距离透视放大、前右角被近平面切掉且贴图连续；暗带 vs 暗带消失；中心暗红/暗绿/直接光无目标色块）。
 - 回归：Debug 24 套 `973 [PASS] / 0 失败 / 0 非零退出`；Release 24 套同样 `973 [PASS] / 0 失败`。测试总数不变；M25 不占用单元测试计数。
-- 详细文档：实验总览 [experiments/README.md](../../experiments/README.md)；三份预先预测与三份记录见上述目录；实现与决策记录见 [2026-12-31-11.md](../devlog/2026-12-31-11.md)、[2026-12-31-14.md](../devlog/2026-12-31-14.md) 和任务书符合性审查第二十章、第二十一章。解析预测脚本在工作区 `pbl/qa/predict_m25.py`，不随仓库交付。
+- 详细文档：实验总览 [experiments/README.md](../../experiments/README.md)；三份预先预测与三份记录见上述目录；实现与决策记录见 [2026-12-31-11.md](../devlog/2026-12-31-11.md)、[2026-12-31-14.md](../devlog/2026-12-31-14.md) 和 [M24之后查漏补缺](../M24之后查漏补缺.md)第 8 节。解析预测脚本在工作区 `pbl/qa/predict_m25.py`，不随仓库交付。
 
 ## 后续怎么用
 
