@@ -71,9 +71,9 @@ assets/models/
 | 编号 | 项目文件名 | 原始素材 | 作者 | 分辨率 | 平铺尺度 | 用途 |
 |---|---|---|---|---|---|---|
 | T1 | `floor_marble_tiles.jpg` | [Floor Tiles 02](https://polyhaven.com/a/floor_tiles_02) | Rob Tuytel | 2048 × 2048 | 2 m × 2 m | 大厅与前厅地板，接影面 |
-| T2 | `wall_stone_slates.jpg` | [Castle Wall Slates](https://polyhaven.com/a/castle_wall_slates) | Rob Tuytel | 2048 × 2048 | 2.5 m × 2.5 m | 大厅与**前厅两侧墙**，实验 1 的裁剪观测面 |
+| T2 | `wall_stone_slates.jpg` | [Castle Wall Slates](https://polyhaven.com/a/castle_wall_slates) | Rob Tuytel | 2048 × 2048 | 2.5 m × 2.5 m | 大厅与**前厅两侧墙**（展厅墙面） |
 
-- T1 是暖米色大理石方砖，砖缝清晰；T2 是灰褐色板岩砌块，石块轮廓明显。两者都有明确方向性，便于在实验 1 中观察裁剪前后纹理是否连续。
+- T1 是暖米色大理石方砖，砖缝清晰；T2 是灰褐色板岩砌块，石块轮廓明显。两者都有明确方向性，便于观察墙壁与地面的纹理连续性；M25 实验 1 使用 T1 地砖作为裁剪观测面。
 - 两张都是 **漫反射贴图**。法线、粗糙度、AO 等 PBR 贴图本项目暂时不需要。
 - 平铺尺度用于把纹理坐标换算成世界尺度：地板面 16 m × 12 m 约重复 8 × 6 次，墙面按高度重复。
 

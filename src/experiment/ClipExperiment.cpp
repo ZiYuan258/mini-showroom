@@ -20,6 +20,10 @@ namespace
 constexpr int kWidth = 960;
 constexpr int kHeight = 540;
 constexpr float kPi = 3.14159265358979323846F;
+constexpr float kNearZ = 0.5F;
+constexpr float kFloorHalfSize = 0.5F;
+constexpr float kBeforeDistance = 2.5F;
+constexpr float kAfterDistance = 0.6F;
 
 struct ClipFrame
 {
@@ -63,9 +67,9 @@ std::string formatClip(const Vec4 &v)
     return out.str();
 }
 
-Camera makeClipCamera(float distance, float nearZ)
+Camera makeClipCamera(float distance)
 {
-    // 相机沿固定观察方向后退/靠前；实验只改变 eye 距离或近裁剪面 nearZ。
+    // 实验 1 唯一变量：相机沿固定观察方向到目标的距离；nearZ 等投影参数保持不变。
     const float lateral = std::sqrt(25.0F - 2.4F * 2.4F);
     const Vec3 direction = normalize(Vec3{0.0F, 2.4F, lateral});
     Camera camera;
@@ -74,7 +78,7 @@ Camera makeClipCamera(float distance, float nearZ)
     camera.up = Vec3{0.0F, 1.0F, 0.0F};
     camera.fovYRadians = 60.0F * kPi / 180.0F;
     camera.aspect = static_cast<float>(kWidth) / static_cast<float>(kHeight);
-    camera.nearZ = nearZ;
+    camera.nearZ = kNearZ;
     camera.farZ = 50.0F;
     return camera;
 }
@@ -94,7 +98,7 @@ Scene makeClipScene(const std::string &assetDirectory, Camera camera)
 
     const std::filesystem::path texturePath =
         std::filesystem::path(assetDirectory) / "textures" / "floor_marble_tiles.jpg";
-    Mesh floor = makeFloorMesh(1.5F, 3.0F, "clip_floor", Vec3{0.92F, 0.92F, 0.92F},
+    Mesh floor = makeFloorMesh(kFloorHalfSize, 3.0F, "clip_floor", Vec3{0.92F, 0.92F, 0.92F},
                                Vec3{0.08F, 0.08F, 0.08F}, 24.0F, texturePath.string());
     const std::size_t floorMesh = scene.addMesh(std::move(floor));
     MeshInstance instance;
@@ -153,11 +157,10 @@ bool renderClipFrame(const Scene &scene, const SceneTextures &textures, ClipFram
 bool buildClipExperimentArtifacts(const std::string &assetDirectory,
                                   Artifacts &artifacts, std::string &error)
 {
-    // 对照假定“靠近相机即可只切 Near”，但原地板前右角还会被 Right/Bottom 切。
-    // 改为保持相机位置/朝向完全不变，只把近裁剪面从 0.5 抬到 4.0：
-    // 此时只有 Near 平面切掉前右角 v2，得到干净的 4 顶点/2 三角形。
-    const Camera beforeCamera = makeClipCamera(5.0F, 0.5F);
-    const Camera afterCamera = makeClipCamera(5.0F, 4.0F);
+    // 严格按任务书：沿观察方向移动相机，nearZ 固定 0.5。居中 1m×1m 贴图地面是实验夹具，
+    // 它让相机从 2.5m 前移到 0.6m 时只有 Near 平面产生新的裁剪顶点（其余平面不再产生 cut）。
+    const Camera beforeCamera = makeClipCamera(kBeforeDistance);
+    const Camera afterCamera = makeClipCamera(kAfterDistance);
     const Scene beforeScene = makeClipScene(assetDirectory, beforeCamera);
     const Scene afterScene = makeClipScene(assetDirectory, afterCamera);
     SceneTextures textures;
@@ -179,6 +182,29 @@ bool buildClipExperimentArtifacts(const std::string &assetDirectory,
 
     const ClippedPolygon &bp = before.polygon;
     const ClippedPolygon &ap = after.polygon;
+    const Camera &beforeUsedCamera = beforeScene.camera;
+    const Camera &afterUsedCamera = afterScene.camera;
+    const float beforeDistance = length(beforeUsedCamera.eye - beforeUsedCamera.target);
+    const float afterDistance = length(afterUsedCamera.eye - afterUsedCamera.target);
+    if (!near(beforeUsedCamera.nearZ, kNearZ) || !near(afterUsedCamera.nearZ, kNearZ) ||
+        !near(beforeUsedCamera.farZ, 50.0F) || !near(afterUsedCamera.farZ, 50.0F) ||
+        !near(beforeUsedCamera.fovYRadians, afterUsedCamera.fovYRadians) ||
+        !near(beforeUsedCamera.aspect, afterUsedCamera.aspect) ||
+        !near(beforeUsedCamera.target.x, afterUsedCamera.target.x) ||
+        !near(beforeUsedCamera.target.y, afterUsedCamera.target.y) ||
+        !near(beforeUsedCamera.target.z, afterUsedCamera.target.z) ||
+        !near(beforeUsedCamera.up.x, afterUsedCamera.up.x) ||
+        !near(beforeUsedCamera.up.y, afterUsedCamera.up.y) ||
+        !near(beforeUsedCamera.up.z, afterUsedCamera.up.z) ||
+        !near(beforeDistance, kBeforeDistance) || !near(afterDistance, kAfterDistance) ||
+        !(afterDistance < beforeDistance) ||
+        (near(beforeUsedCamera.eye.x, afterUsedCamera.eye.x) &&
+         near(beforeUsedCamera.eye.y, afterUsedCamera.eye.y) &&
+         near(beforeUsedCamera.eye.z, afterUsedCamera.eye.z)))
+    {
+        error = "实验1: 前后应只改变相机到目标的距离，nearZ/farZ/fov/aspect/target/up 必须相同";
+        return false;
+    }
     // 三组实验的断言都针对可观察量；失败时直接返回具体编号，不把半成品交给写盘阶段。
     if (bp.clipped || bp.vertices.size() != 3U || before.triangles.size() != 1U ||
         !bp.cutParameters.empty())
@@ -210,43 +236,65 @@ bool buildClipExperimentArtifacts(const std::string &assetDirectory,
         error = "实验1: AFTER 原始顶点 (v0,v2,v3) 应为两内一外";
         return false;
     }
-    if (!near(ap.cutParameters[0], 0.879967F, 2.0e-4F) ||
-        !near(ap.cutParameters[1], 0.120033F, 2.0e-4F))
+    if (!near(before.originalNear[0], 4.926533826F, 2.0e-4F) ||
+        !near(before.originalNear[1], 3.154274255F, 2.0e-4F) ||
+        !near(before.originalNear[2], 4.926533826F, 2.0e-4F) ||
+        !near(after.originalNear[0], 1.088149988F, 2.0e-4F) ||
+        !near(after.originalNear[1], -0.684109584F, 2.0e-4F) ||
+        !near(after.originalNear[2], 1.088149988F, 2.0e-4F))
+    {
+        error = "实验1: BEFORE/AFTER 原始顶点 dNear 与移动相机后的理论值不符";
+        return false;
+    }
+    if (!near(ap.cutParameters[0], 0.613990188F, 2.0e-4F) ||
+        !near(ap.cutParameters[1], 0.386009812F, 2.0e-4F))
     {
         error = "实验1: 裁剪参数 t 与理论值不符";
         return false;
     }
-    // 只看 Near 平面后多边形为 [I23, v3, v0, I02]（其余四个全在内平面各循环一轮）。
+    // 先裁 Near 得 [I02,I23,v3,v0]；其后五个全在内平面的循环各旋转一位，
+    // 最终为 [I23, v3, v0, I02]，且 cutParameters 仍只有来自 Near 的两个。
     // 两个新交点的属性必须落在原始边同一 t 插值处（纹理坐标连续）。
     if (ap.vertices.size() != 4U ||
-        !near(ap.vertices[0].worldPosition.x, 1.5F) ||
-        !near(ap.vertices[0].worldPosition.z, 1.139902F) ||
-        !near2(ap.vertices[0].texCoord, 3.0F, 2.639902F) ||
-        !near(ap.vertices[3].worldPosition.x, 1.139902F) ||
-        !near(ap.vertices[3].worldPosition.z, 1.139902F) ||
-        !near2(ap.vertices[3].texCoord, 2.639902F, 2.639902F))
+        !near(ap.vertices[0].worldPosition.x, 0.5F) ||
+        !near(ap.vertices[0].worldPosition.z, 0.113990188F) ||
+        !near2(ap.vertices[0].texCoord, 3.0F, 1.841970564F) ||
+        !near(ap.vertices[3].worldPosition.x, 0.113990188F) ||
+        !near(ap.vertices[3].worldPosition.z, 0.113990188F) ||
+        !near2(ap.vertices[3].texCoord, 1.841970564F, 1.841970564F) ||
+        !near(halfSpaceDistance(ClipPlane::Near, ap.vertices[0].clip), 0.0F, 2.0e-4F) ||
+        !near(halfSpaceDistance(ClipPlane::Near, ap.vertices[3].clip), 0.0F, 2.0e-4F))
     {
         error = "实验1: 新交点世界坐标或 UV 与理论插值不符";
+        return false;
+    }
+    if (!(before.opaqueFragments > 0U) || !(after.opaqueFragments > 0U))
+    {
+        error = "实验1: 前后帧都没有光栅化出地板覆盖像素";
         return false;
     }
 
     std::ostringstream log;
     log << std::fixed << std::setprecision(6);
-    log << "M25 实验1：近裁剪与 UV 连续性（重写版）\n";
-    log << "固定参数: 960x540, fovY=60deg, far=50, 地板 [-1.5,1.5]^2, "
+    log << "M25 实验1：沿观察方向移动相机与 Near 裁剪（严格单变量版）\n";
+    log << "固定参数: 960x540, fovY=60deg, nearZ=0.500000, far=50, 地板 [-0.5,0.5]^2(居中), "
            "texture=textures/floor_marble_tiles.jpg, repeat=3, Kd=(0.920000,0.920000,0.920000), "
            "Ks=(0.080000,0.080000,0.080000), shininess=24.000000\n";
     log << "观察对象: meshIndex=0(instance=textured_floor), faceIndex=0=(v0,v2,v3)\n";
-    log << "唯一变化量: 相机 eye/target/up/fov/aspect/far 保持不变，仅近裁剪面 nearZ "
-           "0.500000 -> 4.000000（同一距离 5.000000）\n";
-    log << "计划偏差说明: PLAN 原写‘相机距离 5->0.35，仅切 Near 得 4 顶点/2 三角形’；实际完整"
-           "视锥在 0.35 还会切 Right/Bottom 得 5 顶点/3 三角形/4 个 cut。为了让实验确实只观察"
-           " Near 平面且保持单一变量，重算后改为抬近裁剪面到 4.0；新 t/世界坐标/UV 全部重新计算。\n\n";
+    log << "唯一变化量: 相机沿固定方向 normalize(0,2.4,sqrt(25-2.4^2)) 到 target(0,0,0) 的距离 "
+           "2.500000 -> 0.600000；nearZ=0.500000/far/fov/aspect/target/up/模型/纹理/灯光/着色全部不变。\n";
+    log << "严格口径说明: 任务书要求移动相机、其他项不变。旧 1.5m 半宽地板在相机前移时会同时触发 "
+           "Right/Bottom，无法作为只观察 Near 的单变量；前版固定相机只抬 nearZ 又违背‘相机前移’。"
+           "本版把实验夹具重设为居中 1m×1m 贴图地面（组内模型/纹理/灯光仍完全不变），只移动相机。\n";
+    log << "完整视锥说明: AFTER 原始 v2 还在 Right/Bottom 外侧，但 clipTriangle 按 Near→Far→Left→Right→"
+           "Bottom→Top 顺序处理；先裁 Near 后，4 个多边形顶点全部在其余平面内侧，因此最终 "
+           "cutParameters 的 2 个参数均来自 Near，其他平面不产生交点。\n\n";
 
     auto writeState = [&](const char *name, const ClipFrame &frame, const Camera &camera) {
         log << "[" << name << "]\n";
         log << "  eye=(" << camera.eye.x << ", " << camera.eye.y << ", " << camera.eye.z
-            << ") nearZ=" << camera.nearZ << "\n";
+            << ") eyeDistanceToTarget=" << length(camera.eye - camera.target)
+            << " nearZ=" << camera.nearZ << " (nearZ 前后固定)\n";
         // 原始顶点（仅 source 的 clip/world/uv 与 dNear，避免把投影后未裁剪的数据混入）
         const char *originalNames[3] = {"v0", "v2", "v3"};
         for (std::size_t i = 0; i < 3U; ++i)
@@ -307,10 +355,14 @@ bool buildClipExperimentArtifacts(const std::string &assetDirectory,
             log << "    tri[" << t << "]: ";
             for (std::size_t k = 0; k < 3U; ++k)
             {
+                if (k != 0U)
+                {
+                    log << " ";
+                }
                 const ScreenVertex &sv = tri.vertices[k];
                 const ClipVertex &attr = tri.attributes[k];
                 log << "v" << k << "(screen=" << formatVec2(sv.screen)
-                    << ", uv=" << formatVec2(attr.texCoord) << ") ";
+                    << ", uv=" << formatVec2(attr.texCoord) << ")";
             }
             log << "\n";
         }
@@ -328,8 +380,9 @@ bool buildClipExperimentArtifacts(const std::string &assetDirectory,
     };
     writeState("BEFORE", before, beforeCamera);
     writeState("AFTER", after, afterCamera);
-    log << "[PASS] 1: BEFORE 3顶点全在近平面内、未裁剪，1个屏幕三角形；AFTER 只抬近裁剪面后"
-           "裁剪出 4顶点/2屏幕三角形，2个新交点 UV 与原始边同一 t 线性插值。\n";
+    log << "[PASS] 1: 相机沿同一观察方向从 2.5m 前移到 0.6m，nearZ 固定 0.5；BEFORE 3顶点全在"
+           "近平面内/未裁剪/1个屏幕三角形，AFTER 近平面切 v2 得4顶点/2屏幕三角形，"
+           "2个新交点 world/UV 由原始边同一 t 线性插值且 dNear=0。\n";
 
     if (!addPng(artifacts, "exp1_clip/before.png", before.color, error) ||
         !addPng(artifacts, "exp1_clip/after.png", after.color, error))

@@ -41,8 +41,8 @@ cmake --build --preset release --target showroom_experiments
 
 | 相对输出路径 | 内容 | 规格 |
 | --- | --- | --- |
-| `exp1_clip/before.png` | 实验 1 BEFORE（nearZ=0.5） | 960×540 RGBA |
-| `exp1_clip/after.png` | 实验 1 AFTER（nearZ=4.0） | 960×540 RGBA |
+| `exp1_clip/before.png` | 实验 1 BEFORE（相机眼距 2.5 m，nearZ=0.5） | 960×540 RGBA |
+| `exp1_clip/after.png` | 实验 1 AFTER（相机眼距 0.6 m，nearZ=0.5 固定） | 960×540 RGBA |
 | `exp1_clip/exp1_log.txt` | 实验 1 裁剪前后数据与 `[PASS] 1` | UTF-8 |
 | `exp2_shadow/before_shadowed.png` | 实验 2 BEFORE（挡光板 x=0） | 960×540 RGBA |
 | `exp2_shadow/after_lit.png` | 实验 2 AFTER（挡光板 x=2.8） | 960×540 RGBA |
@@ -109,10 +109,10 @@ bool buildIndirectExperimentArtifacts(const std::string &assetDirectory,
 
 ### 实验 1：近裁剪与 UV 连续性
 
-- 相机固定 `eye = normalize(0, 2.4, sqrt(25 - 2.4²)) * 5`、`target=(0,0,0)`、`fovY=60°`、`aspect=960/540`、`far=50`；**BEFORE `nearZ=0.5` → AFTER `nearZ=4.0`**，其他任何参数不变。
-- 只观察 `meshIndex=0 / faceIndex=0 = (v0,v2,v3)`：世界 `v0=(-1.5,0,-1.5)`、`v2=(1.5,0,1.5)`、`v3=(1.5,0,-1.5)`，在 `ClipExperiment` 中逐顶点调用 `transformPoint`、`halfSpaceDistance(Near,...)`、`clipTriangle`、`projectPolygon`，同时用 `drawScene` 画全场景帧。
-- 断言：BEFORE `clipped=0`、3 顶点、1 个屏幕三角形；AFTER `clipped=1`、`vertices=4`、`cutParameters=2`、两个切点参数在期望值容差内、UV 连续且 `screenTriangles=2`；`opaqueFragments` 为正且不过度放大。
-- **计划偏差（必须保留说明）**：初版计划写“沿方向把相机从 5 m 移到 0.35 m，仅切 Near，预测 4 顶点/2 三角形”。完整视锥验算表明 0.35 m 时 Right/Bottom 也会切该面，实际会是 5 顶点/3 三角形/4 个 cut；不能当“只观察近裁剪”的单变量。正式装置改为固定 eye 距离 5 m，仅调 `nearZ` 0.5→4.0，使 `v0/v3` 在内、`v2` 在外，2 个 cut 全部来自 Near 平面。`exp1_log.txt` 与记录保留该偏差说明，不得把 0.35 m 的结果写成旧计划。
+- 按任务书“沿观察方向移动相机，模型/纹理/灯光等不要动”严格重做：固定 `target=(0,0,0)`、`up=+Y`、`fovY=60°`、`aspect=960/540`、`nearZ=0.5`、`far=50`；相机沿固定方向 `normalize(0, 2.4, sqrt(25 - 2.4²))` **从 2.5 m 前移到 0.6 m**：BEFORE `eye=(0,1.2,2.19317122)`，AFTER `eye=(0,0.288,0.526361093)`；朝 target 的视线方向相同，`nearZ` 与所有投影参数不变。
+- 使用居中 `1 m×1 m` 贴图地面（`makeFloorMesh` `halfSize=0.5F, repeat=3`），只观察 `meshIndex=0 / faceIndex=0 = (v0,v2,v3)`：世界 `v0=(-0.5,0,-0.5)`、`v2=(0.5,0,0.5)`、`v3=(0.5,0,-0.5)`，UV 仍为 `(0,0)`、`(3,3)`、`(3,0)`。在 `ClipExperiment` 中逐顶点调用 `transformPoint`、`halfSpaceDistance(Near,...)`、`clipTriangle`、`projectPolygon`，同时用 `drawScene` 画全场景帧。
+- 完整六平面结果：BEFORE 三顶点 `dNear=(4.926533826,3.154274255,4.926533826)`，所有平面在内，`clipped=0`、3 顶点、1 屏幕三角形；AFTER `dNear=(1.088149988,-0.684109584,1.088149988)`，原始 `v2` 也越出 Right/Bottom，但 `clipTriangle` 固定先裁 Near，切完产生的新四边形全部落在其余五平面内，最终仍只有 Near 贡献 **2 个 cut**、4 顶点、2 屏幕三角形。切点参数/世界坐标/UV：`v0→v2 t=0.613990188`、`I02=(0.113990188,0,0.113990188)`、UV `(1.841970564,1.841970564)`；`v2→v3 t=0.386009812`、`I23=(0.5,0,0.113990188)`、UV `(3,1.841970564)`；新交点 `dNear=0`。这些量均在源码断言和 `[PASS] 1` 日志中复核。
+- **旧方案已撤销，不得混入当前证据**：更早版本曾用 `3 m×3 m` 地面并改为“固定 5 m 眼距、只调 `nearZ=0.5→4.0`”，它虽能产生 4 顶点/2 三角形，但不满足“移动相机”；再早的 `5 m→0.35 m` 配 3 m 地面时 Right/Bottom 也切，输出 5 顶点/3 三角形/4 cut。最终把实验夹具统一为居中的 1 m×1 m 贴图地面、固定 nearZ、只移动相机，既满足任务书且只保留 Near 的两个 cut。历史记录见 `docs/devlog/2026-12-31-14.md`，旧值不再作为实测口径。
 
 ### 实验 2：阴影深度比较与边界
 
@@ -142,12 +142,12 @@ bool buildIndirectExperimentArtifacts(const std::string &assetDirectory,
 - 构建：`cmake --build build/debug --config Debug`、`cmake --build build/release --config Release` 全部目标均成功；`showroom_experiments` 是 Release/Debug 均有的可执行目标。
 - 运行：Debug 自检通过；Release 默认目录连续运行两次，退出码均为 0，10 个证据文件（7 PNG + 3 日志）两次 SHA-256 完全一致。
 - Release 关键实测：
-  - 实验 1：BEFORE `clipped=0/vertices=3/cuts=0/screenTriangles=1/opaqueFragments=43408`；AFTER `clipped=1/vertices=4/cuts=2/screenTriangles=2/opaqueFragments=33538`；cut 参数 `0.879967/0.120033`，新交点 UV `(2.639902,2.639902)/(3,2.639902)`。
+  - 实验 1（严格重做后）：BEFORE 相机眼距 `2.5 m`、`eye=(0,1.2,2.193171)`、`clipped=0/vertices=3/cuts=0/screenTriangles=1/opaqueFragments=17748`（`nonBackgroundPixels=17748`）；AFTER 相机眼距 `0.6 m`、`eye=(0,0.288,0.526361)`、`clipped=1/vertices=4/cuts=2/screenTriangles=2/opaqueFragments=110128`（`nonBackgroundPixels=110128`）；cut 参数 `0.613990/0.386010`（均来自 Near，`v0→v2`/`v2→v3`），新交点 world `(0.113990,0,0.113990)/(0.5,0,0.113990)`、UV `(1.841971,1.841971)/(3,1.841971)`；两帧 `nearZ=0.5`、fovY 60°、far 50、目标/朝向/投影与纹理灯光均不变。
   - 实验 2：`storedDepth 1.854278→4.271007`，`storedDepth+bias 1.910645→4.327374`，光距 `4.272002`、`visibility 0→1`，P 像素 `(27,25,23,255)→(193,168,138,255)`，luma `0.099140→0.671172`，`opaqueFragments=114902` 两帧不变。
   - 实验 3：中心像素 BEFORE→AFTER `(57,41,47,255)→(45,128,58,255)`，direct-only 中心 `(37,39,45,255)`；中心反射命中 `near_red@t=1.356225 → far_green@t=3.056225`；整幅 `reflectionHits 1760→997`，直接光帧 `colorDifferent=0`。
-- 人工目视：7 张图均能正常解码并清晰显示预期现象（完整地板 vs 切口连续；暗带 vs 暗带消失；中心暗红/暗绿/直接光无目标色块）。
+- 人工目视：7 张图均能正常解码并清晰显示预期现象（BEFORE 完整居中地板→AFTER 近距离透视放大、前右角被近平面切掉且贴图连续；暗带 vs 暗带消失；中心暗红/暗绿/直接光无目标色块）。
 - 回归：Debug 24 套 `973 [PASS] / 0 失败 / 0 非零退出`；Release 24 套同样 `973 [PASS] / 0 失败`。测试总数不变；M25 不占用单元测试计数。
-- 详细文档：实验总览 [experiments/README.md](../../experiments/README.md)；三份预先预测与三份记录见上述目录；本轮实现与决策记录见 [2026-12-31-11.md](../devlog/2026-12-31-11.md) 和[任务书符合性审查第二十章](../任务书符合性审查-2026-12-31.md#二十m25-三组对照实验重写与正式证据2026-12-31-后续)。解析预测脚本在工作区 `pbl/qa/predict_m25.py`，不随仓库交付。
+- 详细文档：实验总览 [experiments/README.md](../../experiments/README.md)；三份预先预测与三份记录见上述目录；实现与决策记录见 [2026-12-31-11.md](../devlog/2026-12-31-11.md)、[2026-12-31-14.md](../devlog/2026-12-31-14.md) 和任务书符合性审查第二十章、第二十一章。解析预测脚本在工作区 `pbl/qa/predict_m25.py`，不随仓库交付。
 
 ## 后续怎么用
 
@@ -158,7 +158,7 @@ bool buildIndirectExperimentArtifacts(const std::string &assetDirectory,
 
 ## 自测问题
 
-1. 为什么实验 1 不能直接把相机移到 0.35 m？在完整视锥下那会多切哪两个平面，输出会变成几个顶点/三角形？
+1. 实验 1 为什么把地面夹具设为 1 m×1 m、把相机从 2.5 m 前移到 0.6 m，而不是继续把相机往 3 m 地面上贴近或只改 `nearZ`？AFTER 时原始 `v2` 也越出 Right/Bottom，为什么最终 `cutParameters` 仍只有 2 个且都来自 Near？
 2. `clipTriangle` 的交点 `t` 为什么能同时用于位置、法线与 UV 插值？透视校正应在裁剪前还是光栅化阶段做？
 3. 实验 2 为什么同时断言 `viewDepth`、纹理采样 RGBA 和 `opaqueFragments` 不变？如果只比较 P 像素亮度，可能漏掉什么错误？
 4. `storedDepth` 存的是哪个空间的深度？`bias=0.05+0.10*(1-N·L)` 中的 `N·L` 为什么在 BEFORE/AFTER 相同？
