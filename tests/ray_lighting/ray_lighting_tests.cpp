@@ -339,8 +339,8 @@ int runRayLightingTests()
         check(renderRayDirect(scene, geometry, textures, framebuffer, true, &stats),
               "one-pixel direct render succeeds");
         const Color32 pixel = framebuffer.pixel(0, 0);
-        check(pixel.r == 203 && pixel.g == 203 && pixel.b == 203 && pixel.a == 255,
-              "(0.2*0.5 + 0.5*1.0) = linear 0.6 encodes to sRGB byte 203");
+        check(pixel.r == 153 && pixel.g == 153 && pixel.b == 153 && pixel.a == 255,
+              "(0.2*0.5 + 0.5*1.0) rounds to 153 in all color channels");
         check(stats.primaryRays == 1 && stats.primaryHits == 1 && stats.misses == 0,
               "renderer reports one primary ray and one hit");
         check(stats.shadowRays == 1 && stats.shadowBlocked == 0,
@@ -527,9 +527,9 @@ int runRayLightingTests()
                                                           &stats),
               "full-scene direct render accepts a translucent surface in front of an opaque one");
         const Color32 pixel = frame.pixel(0, 0);
-        check(pixel.r == 101 && pixel.g == 101 && pixel.b == 101 &&
+        check(pixel.r == 33 && pixel.g == 33 && pixel.b == 33 &&
                   stats.primaryRays == 1 && stats.primaryHits == 1 && stats.misses == 0,
-              "linear-light composite 0.13 encodes to sRGB byte 101");
+              "0.5 x 0.10 translucent + 0.5 x 0.16 opaque composites to 0.13 (33/255)");
 
         Scene textured = baseScene();
         textured.ambient = {0.0F, 0.0F, 0.0F};
@@ -610,11 +610,11 @@ int runRayLightingTests()
             for (int x = 0; x < 2; ++x)
             {
                 const Color32 pixel = frame.pixel(x, y);
-                allBackground = allBackground && pixel.r == 188 && pixel.g == 137 &&
+                allBackground = allBackground && pixel.r == 128 && pixel.g == 64 &&
                                 pixel.b == 255 && pixel.a == 255;
             }
         }
-        check(allBackground, "all miss pixels sRGB-encode the linear scene background color");
+        check(allBackground, "all miss pixels use the rounded scene background color");
         check(missStats.primaryRays == 4 && missStats.primaryHits == 0 &&
                   missStats.misses == 4 && missStats.shadowRays == 0,
               "renderer counts all four primary misses");

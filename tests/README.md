@@ -5,8 +5,7 @@
 | 目录 | 对应模块 | CMake 目标 | 当前检查数 |
 |---|---|---|---:|
 | `math/` | M1 数学与矩阵 | `unit_tests` | 13 |
-| `gamma/` | sRGB 解码/编码、量化、LUT 与线性空间过滤验证 | `gamma_tests` | 13 |
-| `image/` | M2 图像/纹理（含 sRGB 解码、Mipmap/过滤采样） | `image_tests` | 26 |
+| `image/` | M2 图像/纹理（Mipmap/过滤采样） | `image_tests` | 26 |
 | `framebuffer/` | M3 帧缓冲 / Z-Buffer | `framebuffer_tests` | 32 |
 | `mesh/` | M5 OBJ/MTL | `mesh_tests` | 51 |
 | `scene/` | M6 场景数据 | `scene_tests` | 39 |
@@ -34,8 +33,7 @@
 - 每个测试目标由 `main` 入口和检查实现两个 `.cpp` 组成；M1 历史较短，仍合在 `math/unit_tests.cpp` 一个文件里，目标名也保留为 `unit_tests`。
 - `common/console_utf8.h` 只给测试入口使用。它为 Windows 控制台启用 UTF-8，避免中文测试名在 CP936 下乱码。
 - 图片和模型测试的素材路径由 CMake 在编译期注入，不依赖运行时工作目录。
-- `gamma_tests` 不依赖窗口和素材文件，检查 sRGB 传递函数的端点/已知值/阈值连续性/单调性/往返、8 位量化、越界与非有限输入、256 项解码表、纹理 RGB 解码与 alpha 不参与、线性空间 Mipmap 平均和线性双线性过滤；`image_tests` 的期望像素已按 sRGB 解码后的线性值更新。
-- M2 的 `image_tests` 除尺寸/通道/关键像素与 repeat 朝向外，当前还检查 Mipmap 链逐级尺寸与像素、`sampleBilinear` 的层内双线性以及 `sampleFiltered` 的 LOD 与层间三线性混合，同时保留最近邻 `sample` 的回归断言；Mipmap 的 RGB 平均在线性空间完成，alpha 仍按线性覆盖率平均。
+- M2 的 `image_tests` 除尺寸/通道/关键像素与 repeat 朝向外，当前还检查 Mipmap 链逐级尺寸与像素、`sampleBilinear` 的层内双线性以及 `sampleFiltered` 的 LOD 与层间三线性混合，同时保留最近邻 `sample` 的回归断言；Mipmap 与双线性过滤均按原始 `uint8/255` 值直接计算（RGB 与 alpha 一视同仁），不做 sRGB 解码。2026-12-31 短暂加入的 sRGB Gamma 管线及 `gamma_tests` 已按用户决定完整撤销，相关测试恢复为 24 套。
 - M10 的 `raster_tests` 当前包含 `Fragment::texCoordDdx/texCoordDdy` 的屏幕空间 UV 差分断言与可选 Early-Z 深度缓冲断言，仍为 34 项。
 - M18 的 `exhibit_tests` 和演示程序 `showroom` 都读取真实 OBJ；两个目标都需要 `SHOWROOM_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets"`，只给测试目标加宏会导致 `showroom` 编译失败。
 - M19 的 `camera_tests` 只测试纯 CPU 的 `CameraController`，不创建窗口、不依赖 freeglut 或素材文件；`Viewport` 的按键消息与定时器属于窗口层，由实际运行验收覆盖。
@@ -64,4 +62,4 @@ cmake --build --preset debug
 echo $LASTEXITCODE
 ```
 
-各目标当前预期为 13 / 13 / 26 / 32 / 51 / 39 / 49 / 94 / 61 / 34 / 30 / 24 / 23 / 24 / 18 / 23 / 23 / 25 / 33 / 57 / 62 / 97 / 57 / 38 / 33 项 `[PASS]`，合计 979 项；最后一行 `ALL PASSED (0 failure(s))`，退出码 0。完整命令和回归说明见仓库根 [README](../README.md#测试)。
+各目标当前预期为 13 / 26 / 32 / 51 / 39 / 49 / 94 / 61 / 34 / 30 / 24 / 23 / 24 / 18 / 23 / 23 / 25 / 33 / 57 / 62 / 97 / 57 / 38 / 33 项 `[PASS]`，合计 966 项；最后一行 `ALL PASSED (0 failure(s))`，退出码 0。完整命令和回归说明见仓库根 [README](../README.md#测试)。

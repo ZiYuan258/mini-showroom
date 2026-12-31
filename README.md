@@ -14,9 +14,9 @@
 > - **CPU 光追**：按 `P` 从当前漫游帧进入 320×240 CPU 光追画布；有效画面为居中的 320×180（16:9、沿用实时相机的投影参数，上下黑边补齐 4:3 画布）。光追复用当前相机姿态、灯光/挡光板位置、阴影开关和全部 16 个材质贴图槽（13 张不同图片），且与实时路径一样按贴图 alpha 合成油灯玻璃/火焰（光追几何 65,306 三角形，`translucentSkipped=0`）。`I` 在“仅直接光”和“直接光 + 一次镜面反射”之间重算对比；再按 `P` 返回实时窗口。
 > - **交互体验**：窗口按系统 DPI 感知创建（例如 150% 缩放时为 1440×810 客户区），内部 960×540 逻辑尺寸不再被 Windows 位图拉伸；`Viewport::present` 在帧缓冲与窗口同尺寸时 1:1 输出，帧缓冲较小时用 OpenGL 纹理双线性等比居中显示（不拉伸、不超出画面）。漫游、自动路线、调整灯光/挡光板连续移动时以 129,600 像素预算（16:9 为 480×270）渲染交互帧，拖动期间阴影图临时使用 512×512；停稳后的下一拍重建 1024×1024 阴影图，并把实时主画面细化到最高 **960×540**（窗口小于该上限时按其原生物理尺寸）。因此 150% DPI 的 1440×810 客户区在停稳后显示 960×540 细化帧并经 `present` 双线性铺满，不再卡在 1440×810 全分辨率渲染。光追成片和光源深度图视图始终保持各自完整分辨率。小地图面板随帧缓冲分辨率等比例缩放，因而低分辨率交互帧被双线性放大后在屏幕上的物理尺寸仍与细化帧一致，不再遮挡右半屏；挡光板在小地图上的标记会跟随其移动位置。
 > - **纹理过滤**：`Texture` 在加载后构建完整 Mipmap 链（逐级 2×2 盒式下采样到 1×1），提供 `sampleBilinear` 与 `sampleFiltered`；`Raster` 为每个片元计算屏幕空间 `texCoordDdx/texCoordDdy`，实时渲染按最大 UV 变化率选择 LOD、在相邻两级 Mipmap 间做三线性混合，避免远处地板/墙面闪烁和摩尔纹。最近邻 `sample` 仍保留给 M12 基础采样测试；光追快照使用 `sampleBilinear(lod=0)`，其分层混合与透明合成语义不变。
-> - **Gamma / sRGB 色彩管线（2026-12-31 后续）**：文件与 UI/调试颜色按 sRGB 显示值解释；`Gamma` 模块提供标准 sRGB 解码/编码（阈值 0.04045 / 0.0031308、指数 2.4），`Texture` 在构造时把 RGB 解码为线性光，Mipmap 在线性空间求平均；实时不透明/透明混合、局部光照与 CPU 光追都在线性空间计算，最后写 8 位颜色缓冲或光追输出时统一编码回 sRGB，alpha 不参与伽马转换。输出热路径使用 4096 段预计算表加线性插值，避免逐片元 `pow`。
+> - **色彩约定**：当前管线**不启用 sRGB/Gamma 解码或编码**；贴图字节按 `字节/255` 直接参与过滤、光照、透明混合与输出量化，硬编码材质/灯光按显示观感维持原有调校。2026-12-31 一度接入 sRGB 管线，因整体画面发白、偏离原有美术调校，经对比确认后按用户决定撤销；历史记录见 `docs/devlog/2026-12-31-05.md`、`docs/devlog/2026-12-31-07.md` 与任务书符合性审查第十六章。Mipmap、双线性/三线性过滤、DPI 感知显示、动态分辨率与性能优化均保留。
 > - **自由曲面采样密度**：按 `Z` / `X` 在 24×6、32×8、48×10、64×12（默认）、96×16、128×24 六档 `radialSegments × heightSegments` 间实时降/升（到两端后停住并在控制台提示），重建实时与光追共用场景中的展台网格（默认 1,664 面；文件头保留 `EllipsePlinthSpec` 构造参数入口），窗口标题显示当前档位。
-> - **验证**：Debug/Release 均可配置构建；25 套测试共 979 项全部通过（含 `gamma_tests` 13 项、`image_tests` 26 项、房间 23 项、小地图 62 项、光追直接光照 57 项、`final_smoke_tests` 33 项）。当前 Release 基准（本机实测，960×540、含阴影、过滤与 sRGB 编码）约为 Phong 131.7 ms/帧、Gouraud 48.3 ms/帧、Flat 41.8 ms/帧；480×270 交互帧下 Phong 38.7 ms/帧、320×180 下 21.5 ms/帧；1440×810 未限幅原生约 283.3 ms/帧（停稳上限 960×540 约 131.7 ms/帧）。拖动时 512×512 阴影图重建 19.9 ms/次，停稳 1024×1024 为 38.3 ms/次。上一轮 Gamma 的 133.2 / 49.2 / 43.4 / 40.0 ms 及更早数值均只作历史对比，不作为当前性能。
+> - **验证**：Debug/Release 均可配置构建；24 套测试共 966 项全部通过（含 `image_tests` 26 项、房间 23 项、小地图 62 项、光追直接光照 57 项、`final_smoke_tests` 33 项）。当前 Release 基准（本机实测，960×540、含阴影与 Mipmap/过滤、不含 Gamma 编码）约为 Phong 112.0 ms/帧、Gouraud 43.8 ms/帧、Flat 36.9 ms/帧；480×270 交互帧下 Phong 34.4 ms/帧、320×180 下 19.6 ms/帧；1440×810 未限幅原生约 240.0 ms/帧（停稳上限 960×540 约 112.0 ms/帧）。拖动时 512×512 阴影图重建 19.8 ms/次，停稳 1024×1024 为 37.7 ms/次。此前 Gamma 版本的 131.7 / 48.3 / 41.8 ms 等数值仅作历史对比。
 >
 > 三组对照实验（`experiments/exp1_clip`、`exp2_shadow`、`exp3_indirect`）按约定仍保持为空，留待实验课/后续完成；鼠标视角控制未实现（任务书只要求漫游与二维导航键鼠交互，当前使用键盘完成全部操作）。
 >
@@ -81,7 +81,6 @@
 | M23 直接光照与硬阴影 | [M23-direct-lighting-api.md](docs/guides/M23-direct-lighting-api.md) |
 | M24 一次镜面间接光 | [M24-indirect-lighting-api.md](docs/guides/M24-indirect-lighting-api.md) |
 | 最终整合（实时渲染/光追/交互） | [final-integration-api.md](docs/guides/final-integration-api.md) |
-| Gamma / sRGB 色彩管线 | [gamma-color-pipeline.md](docs/guides/gamma-color-pipeline.md) |
 | 任务书符合性审查记录（2026-12-31） | [任务书符合性审查-2026-12-31.md](docs/任务书符合性审查-2026-12-31.md) |
 
 ## 计划实现的功能
@@ -179,11 +178,10 @@ PBL/
 │   ├── main.cpp              # 最终整合入口：实时渲染/交互/动态分辨率、光追快照、小地图与状态标题
 │   ├── app/
 │   │   ├── Viewport.h/.cpp   # freeglut 窗口、键鼠脉冲、定时帧回调、标题刷新、CPU 帧缓冲 → 窗口像素
-│   │   ├── GalleryScene.h/.cpp # 实时/光追/预览共用的唯一展厅场景构造入口
-│   │   └── RealtimeQuality.h  # 交互/停稳像素预算与 512/1024 阴影图策略
+│   │   ├── RealtimeQuality.h # 交互/停稳像素预算与 512/1024 阴影图策略
+│   │   └── GalleryScene.h/.cpp # 实时/光追/预览共用的唯一展厅场景构造入口
 │   ├── core/
 │   │   ├── math/             # Vec2/Vec3/Vec4/Mat4 与矩阵变换（已完成）
-│   │   ├── color/            # Gamma：sRGB 解码/编码、8 位量化与显示用编码查找表
 │   │   ├── image/            # Image 解码、Texture 最近邻/双线性/三线性采样与 Mipmap 链（已完成）
 │   │   ├── framebuffer/      # 颜色缓冲 + 深度缓冲 / Z-Buffer 深度测试（已完成）
 │   │   └── draw/             # M21 Draw2D：CPU 裁剪、alpha 合成、线/圆/填充画布（已完成）
@@ -220,7 +218,6 @@ PBL/
 │   ├── ray/                  # M22 射线生成、解析求交、BVH 最近命中、离线 ray_preview/M23 ray_direct_preview/M24 ray_indirect_preview
 │   ├── ray_lighting/         # M23 基色贴图、Blinn–Phong 直接光照与硬阴影光追
 │   ├── ray_indirect/         # M24 一次镜面间接光与离线出图
-│   ├── gamma/                # sRGB 传递函数、量化、LUT、线性 Mipmap 与双线性验证
 │   └── final/                # 最终整合冒烟、性能基准与交互/状态断言（final_smoke_tests）
 ├── third_party/
 │   ├── CMakeLists.txt        # 第三方库接入配置
@@ -306,7 +303,7 @@ cmake --preset release
 cmake --build --preset release
 ```
 
-运行后按系统 DPI 打开逻辑 960×540 的窗口（100% 缩放为 960×540，150% 缩放为 1440×810 物理客户区），标题以 `Mini 3D Showroom` 开头并显示当前着色模式、阴影开关、调整目标与展台采样档位。初始画面包含贴有地板/墙面纹理的封闭房间、中央椭圆展台、四角方座、挡光板与 9 件带基色贴图的展品（油灯玻璃/火焰已混合），主灯硬阴影与不投影冷色补光同时生效。按 `W/S` 前后、`A/D` 左右、`Q/E` 下降/上升、方向键左右转向与上下俯仰、`R` 复位；按 `T` 进入/退出路线，路线中 `Space` 暂停/继续、`N/B` 下一站/上一站、`1–8` 指定停靠点；按 `M` 显示/隐藏右上角二维导航小地图；`Z/X` 降低/提高中央展台采样密度；`Esc` 退出。按 `F` 切换调整目标（相机 → 主灯 → 挡光板），`G` 切换 Flat/Gouraud/Phong，`H` 开关阴影，`V` 查看主灯深度图，`P` 从当前帧进入/退出 CPU 光追视图，`I` 在光追视图中切换直接光/一次镜面间接光。连续移动时画面先以固定像素预算低分辨率渲染，停止后自动细化到最高 **960×540** 像素（窗口更小时保持其原生物理尺寸，更大窗口由 `Viewport::present` 双线性等比铺满）；所有帧由 `Viewport::present` 以 1:1 或双线性等比方式显示，不再由 Windows 放大拉伸。详细说明见上方当前状态与下方操作说明。
+运行后按系统 DPI 打开逻辑 960×540 的窗口（100% 缩放为 960×540，150% 缩放为 1440×810 物理客户区），标题以 `Mini 3D Showroom` 开头并显示当前着色模式、阴影开关、调整目标与展台采样档位。初始画面包含贴有地板/墙面纹理的封闭房间、中央椭圆展台、四角方座、挡光板与 9 件带基色贴图的展品（油灯玻璃/火焰已混合），主灯硬阴影与不投影冷色补光同时生效。按 `W/S` 前后、`A/D` 左右、`Q/E` 下降/上升、方向键左右转向与上下俯仰、`R` 复位；按 `T` 进入/退出路线，路线中 `Space` 暂停/继续、`N/B` 下一站/上一站、`1–8` 指定停靠点；按 `M` 显示/隐藏右上角二维导航小地图；`Z/X` 降低/提高中央展台采样密度；`Esc` 退出。按 `F` 切换调整目标（相机 → 主灯 → 挡光板），`G` 切换 Flat/Gouraud/Phong，`H` 开关阴影，`V` 查看主灯深度图，`P` 从当前帧进入/退出 CPU 光追视图，`I` 在光追视图中切换直接光/一次镜面间接光。连续移动时画面先以固定像素预算低分辨率渲染（灯/挡光板拖动时阴影图使用 512×512），停止后自动细化到最高 960×540 并用 1024×1024 阴影图；所有帧由 `Viewport::present` 以 1:1 或双线性等比方式显示，不再由 Windows 放大拉伸。详细说明见上方当前状态与下方操作说明。
 
 离线验证命令不打开窗口：
 
@@ -326,9 +323,6 @@ cmake --build --preset release
 ```powershell
 # 数学与矩阵（13 项）
 .\build\debug\unit_tests.exe
-
-# Gamma / sRGB 色彩管线（13 项）
-.\build\debug\gamma_tests.exe
 
 # 图像与纹理（26 项）
 .\build\debug\image_tests.exe
@@ -401,7 +395,6 @@ cmake --build --preset release
 
 # Linux / macOS
 ./build/debug/unit_tests
-./build/debug/gamma_tests
 ./build/debug/image_tests
 ./build/debug/framebuffer_tests
 ./build/debug/mesh_tests
@@ -473,9 +466,7 @@ cmake --build --preset release
 
 `ray_indirect_tests` 覆盖 `reflectDirection` 的公式/归一化/非法输入、孤立镜面/背景 miss/开关、逐材质镜面权重与通道钳制、一次反弹与单次上限、反弹命中复用 M23 真实材质与贴图采样、主命中/反弹合计阴影统计、离线渲染/统计与失败路径（38 项）；最终整合后的主路径先穿过至多 16 个半透明表面到首个不透明表面再叠加一次镜面，反射射线调用 `traceRayDirectPath` 同样正确合成透明表面；不依赖窗口和素材文件。`ray_indirect_preview` 是另编译的离线一次镜面间接光命令，需读取真实 OBJ 与全部 16 个材质贴图槽（CMake 注入 `SHOWROOM_ASSET_DIR`），不进入 `showroom`。
 
-`gamma_tests` 覆盖 sRGB 解码/编码的 0、0.5、1 端点与已知值、阈值两侧连续性、往返与单调性、8 位量化、越界与非有限输入、256 项 sRGB 解码表、纹理 RGB 解码而 alpha 不参与、线性空间的黑白 Mipmap 平均值，以及线性值的双线性过滤（13 项）；不依赖窗口和素材文件。`image_tests`、`ray_lighting_tests`、`ray_indirect_tests` 的期望像素已按最终 sRGB 输出更新。
-
-`final_smoke_tests` 是 2026-12-31 最终整合的跨模块冒烟与性能基准：检查场景贴图/透明槽加载（16 个材质贴图槽、2 个透明材质槽）、实时 Flat/Gouraud/Phong 与阴影开关、光源深度图视图、灯光/挡光板移动后阴影图重建、动态分辨率与小地图缩放/挡光板标记、展台六档采样密度及面数、320×240 光追画布与上下黑边、直接/间接光追差异、当前相机状态复用及透明光追一致性；本轮追加 `RealtimeQuality` 的 5 项断言（1440×810 交互→480×270、1440×810/1920×1080 停稳→960×540、小窗不放大、阴影图 512/1024 策略）及对应基准输出，共 33 项。它读取真实素材并运行较慢，默认不注册进 CTest；全部 25 套合计 979 项，均可由 `build/debug`（或 `build/release`）直接运行。
+`final_smoke_tests` 是 2026-12-31 最终整合的跨模块冒烟与性能基准：检查场景贴图/透明槽加载（16 个材质贴图槽、2 个透明材质槽）、实时 Flat/Gouraud/Phong 与阴影开关、光源深度图视图、灯光/挡光板移动后阴影图重建、动态分辨率与小地图缩放/挡光板标记、展台六档采样密度及面数、320×240 光追画布与上下黑边、直接/间接光追差异、当前相机状态复用及透明光追一致性；本轮追加 `RealtimeQuality` 的 5 项断言（1440×810 交互→480×270、1440×810/1920×1080 停稳→960×540、小窗不放大、阴影图 512/1024 策略）及对应基准输出，共 33 项。它读取真实素材并运行较慢，默认不注册进 CTest；全部 24 套合计 966 项，均可由 `build/debug`（或 `build/release`）直接运行。
 
 窗口显示没有自动截图测试：M7 的实际验收图为 ![M7 线框三角形](docs/images/m7-wireframe.png)；M8 的近平面裁剪线框为 ![M8 裁剪线框](docs/images/m8-clip-wireframe.png)；M9 的正面保留、背面参考轮廓与退化点标记为 ![M9 屏幕绕序线框](docs/images/m9-winding-wireframe.png)；M10 的透视校正填充三角形为 ![M10 填充三角形](docs/images/m10-raster-triangle.png)；M11 的绿色外圈与橙色内三角形为 ![M11 Z-Buffer 遮挡](docs/images/m11-zbuffer.png)；M12 的 8×8 朝向图四边形为 ![M12 纹理四边形](docs/images/m12-texture-quad.png)；M13 的三球局部光照为 ![M13 局部光照](docs/images/m13-lighting.png)。M12 验收实际运行 `showroom.exe`，控制台为 `triangle 1=72000`、`triangle 2=24000`、`total=96000`（片元/写入/采样同数）；通过桌面操作验证单次 `Esc` 能关闭窗口，未读取进程退出码。M13 窗口标题为 `Mini 3D Showroom - M13 - Lighting`，控制台输出 `M13: Flat / Gouraud / Phong spheres rendered`，截图中左球面片明显、中球平滑、右球高光集中；同样验证了单次 `Esc` 关闭窗口，未读取进程退出码，也未独立验证标题栏关闭按钮。M14 的灰度光源深度图为 ![M14 光源深度图](docs/images/m14-light-depth-map.png)。M14 窗口标题为 `Mini 3D Showroom - M14 - Light Depth Map`，控制台输出 `M14: light depth map 960x540, 336383 pixels written`；截图中地板与三个球按到灯眼的距离从亮到暗变化，没有计入阴影比较。单次 `Esc` 后窗口进程退出，标准错误为空；未读取进程退出码，也未独立验证标题栏关闭按钮。M15 的三球落地阴影为 ![M15 阴影比较](docs/images/m15-shadow-comparison.png)。M15 窗口标题为 `Mini 3D Showroom - M15 - Shadow Comparison`，控制台输出 `M15: shadow map 1024x1024, 745332 pixels written` 与 `M15: shadows active, 352074 shaded fragments, 14936 pixels differ from no-shadow`；截图中三个橙铜色 Phong 球的高光清晰，并各自在蓝灰地板上投出深色阴影。同一次回归的 14 套测试全部通过，合计 511 项，0 失败；单次 `Esc` 后窗口关闭，后台等待进程读到退出码 0。M16 的房间画面为 ![M16 房间画面](docs/images/m16-room-shell.png)。M16 主窗口标题为 `Mini 3D Showroom - M16 - Room Shell`，控制台输出 `M16: room 12.0 x 5.0 x 12.0, 12 triangles, 6 materials` 与 `M16: scene 3084 triangles, 615436 shaded fragments, 1048576 shadow pixels written`；15 套测试合计 529 项、0 失败。该图是与交付程序相同参数的 960×540 CPU 帧缓冲导出，不是本轮桌面截图：验收时桌面自动化控件关闭，未重新取得窗口截图，也未重新发送单次 `Esc`；已实际确认窗口标题、进程响应、控制台输出、优雅关闭与退出码 0。M17 的椭圆展台画面为 ![M17 椭圆展台](docs/images/m17-ellipse-plinth.png)，是实际运行窗口的 960×540 客户端区域桌面截图；M17 标题为 `Mini 3D Showroom - M17 - Ellipse Plinth`，控制台输出 `M16: room 12.0 x 5.0 x 12.0, 12 triangles, 6 materials`、`M17: plinth 6.4 x 0.6 x 4.4, 1664 triangles, 2 materials, 64 x 12 samples`、`M16: scene 4748 triangles, 738395 shaded fragments, 1048576 shadow pixels written`；16 套测试合计 552 项、0 失败。向窗口投递 `WM_KEYDOWN`/`WM_KEYUP` 的 `VK_ESCAPE` 后进程退出、后台读到退出码 0（本轮桌面自动化不可用，未用物理键盘验证），未单独验证标题栏关闭按钮。 M18 的展厅初始布局画面为 ![M18 展厅初始布局](docs/images/m18-gallery-layout.png)，是实际运行窗口的 960×540 客户端区域桌面截图；M18 标题为 `Mini 3D Showroom - M18 - Gallery Layout`，控制台输出 `M18: 9 exhibits placed, 4 corner stands, 1 baffle, 2 translucent materials skipped`、`M18: scene 65306 triangles, 632225 shaded fragments, 1048576 shadow pixels written`；17 套测试合计 577 项、0 失败。本轮 Computer Use 在会话中关闭，Esc 通过向窗口句柄投递 `WM_KEYDOWN`/`WM_KEYUP` 的 `VK_ESCAPE` 验证，进程退出、后台读到退出码 0（未用物理键盘验证），未单独验证标题栏关闭按钮；截图可见 9 件展品、4 个角座和右侧挡光板，油灯玻璃/火焰两个透明材质组已跳过。
 
@@ -577,7 +568,7 @@ git diff --check
 - [x] Phase 4：M12 纹理采样（24 项）、M13 局部光照（23 项）已完成（十二套合计 476 项）
 - [x] Phase 5：阴影比较、可移动灯光和挡光物体（M14 光源深度图 24 项、M15 阴影比较 18 项已完成；主灯与挡光板已接入可移动交互并实时重建阴影）
 - [x] Phase 6：M16 房间几何（23 项）、M17 椭圆自由曲面展台（23 项）、M18 角座/挡光板与 9 件展品摆放（25 项）、M19 相机漫游与键盘观察（33 项）、M20 Bézier 样条参观路线与停靠控制（57 项）、M21 二维导航小地图与 CPU 二维绘制（62 项）已完成（二十套合计 734 项）
-- [x] Phase 7：M22 射线生成、解析求交与 BVH 最近命中（97 项）、M23 基色贴图、Blinn–Phong 直接光照与硬阴影光追（57 项）、M24 一次镜面间接光与离线出图（38 项）已完成；2026-12-31 最终整合将实时窗口、场景纹理/透明、交互光照/阴影/深度图、当前漫游帧 CPU 光追与展台密度调节接入，并新增 `final_smoke_tests`（28 项）；同日后续完成显示链路（DPI 感知、1:1/双线性等比显示、移动固定像素预算）与纹理 Mipmap/双线性/三线性过滤，再完成 sRGB 解码/线性空间光照与混合/输出编码（`gamma_tests` 13 项），最后完成交互性能收尾（灯/挡光板拖动进入 480×270 交互帧、拖动阴影图 512→停稳 1024、停稳实时上限 960×540；`final_smoke_tests` 33 项），二十五套合计 979 项
+- [x] Phase 7：M22 射线生成、解析求交与 BVH 最近命中（97 项）、M23 基色贴图、Blinn–Phong 直接光照与硬阴影光追（57 项）、M24 一次镜面间接光与离线出图（38 项）已完成；2026-12-31 最终整合将实时窗口、场景纹理/透明、交互光照/阴影/深度图、当前漫游帧 CPU 光追与展台密度调节接入，并新增 `final_smoke_tests`（28 项）；同日后续完成显示链路（DPI 感知、1:1/双线性等比显示、移动固定像素预算）与纹理 Mipmap/双线性/三线性过滤，并完成交互性能收尾（灯/挡光板拖动进入 480×270 交互帧、拖动阴影图 512→停稳 1024、停稳实时上限 960×540；`final_smoke_tests` 33 项）；Gamma 色彩管线曾短暂接入，经确认后于同日撤销，测试恢复为二十四套合计 966 项
 - [ ] Phase 8：三个对照实验与记录
 - [ ] Phase 9：工程整理、复现说明和验收演练
 

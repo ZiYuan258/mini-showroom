@@ -1,6 +1,5 @@
 #include "raytrace/RayLighting.h"
 
-#include "core/color/Gamma.h"
 #include "raytrace/Ray.h"
 
 #include <algorithm>
@@ -23,8 +22,11 @@ namespace
 
     std::uint8_t toChannel(float value) noexcept
     {
-        // 光追内部线性计算，输出到 8 位帧缓冲时才编码为 sRGB 显示值。
-        return gamma::linearToSrgb8(value);
+        if (!std::isfinite(value))
+        {
+            return 0;
+        }
+        return static_cast<std::uint8_t>(std::lround(std::clamp(value, 0.0F, 1.0F) * 255.0F));
     }
 
     Color32 toColor32(const Vec3 &color) noexcept

@@ -11,7 +11,6 @@ find_package(OpenGL REQUIRED)
 # 纯 CPU、不依赖窗口的代码放这里，方便单元测试
 add_library(showroom_core STATIC
     src/core/math/Mat4.cpp
-    src/core/color/Gamma.cpp
     src/core/image/Image.cpp
     src/core/image/Texture.cpp
     src/core/framebuffer/Framebuffer.cpp
@@ -50,9 +49,6 @@ target_link_libraries(unit_tests PRIVATE showroom_core)
 add_executable(image_tests tests/image/image_main.cpp tests/image/image_tests.cpp)
 target_link_libraries(image_tests PRIVATE showroom_core)
 target_compile_definitions(image_tests PRIVATE SHOWROOM_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets")
-
-add_executable(gamma_tests tests/gamma/gamma_main.cpp tests/gamma/gamma_tests.cpp)
-target_link_libraries(gamma_tests PRIVATE showroom_core)
 
 add_executable(framebuffer_tests tests/framebuffer/framebuffer_main.cpp tests/framebuffer/framebuffer_tests.cpp)
 target_link_libraries(framebuffer_tests PRIVATE showroom_core)

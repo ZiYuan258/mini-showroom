@@ -3,8 +3,6 @@
 > 返回 [接口文档索引](README.md) ｜ 背景与实现笔记见教学工作区 `pbl/plan/modules/M13-lighting.md`
 >
 > **状态：已实现（2026-12-29）；2026-12-30 由 M15 追加阴影接入。** 本层在 `src/shading/Lighting.cpp` 用世界位置、法向和材质参数计算环境光、漫反射、Blinn–Phong 高光；`src/main.cpp` 把结果接到现有裁剪、背面剔除、光栅化与深度写入链上，并新增 `tests/lighting/` 的 23 项单元测试。实际运行 `lighting_tests` **23 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0）；M13 验收时十二套测试合计 **469 项**全过。`showroom.exe` 在 M13 验收时是 Flat / Gouraud / Phong 三球演示；M14 曾把演示换成灰度光源深度图，M15 又换成带落地阴影的三球演示。M15 在保留 `shadePoint`/`faceNormal`/`shadeFlat` 原行为的基础上追加了 `shadePointShadowed`，见 [M15 接口说明](M15-shadow-comparison-api.md)。**M13 的原始 `shadePoint` 仍不做阴影、距离衰减、gamma 转换或透明混合；阴影只在调用方显式使用 `shadePointShadowed` 与 `ShadowBinding` 时生效。**
->
-> **最终色彩管线更新（2026-12-31 后续）**：`shadePoint` 等本层接口仍在线性 RGB 空间计算并返回线性 `Vec3`，函数内部不做 Gamma；最终整合的 `SoftwareRenderer`/光追输出层在写 8 位颜色时统一调用 `gamma::linearToSrgb8`，`Texel.rgb` 已在线性空间提供。因此下文“本层不做 gamma”的分配约定仍成立，但最终显示已做 sRGB 编码，见 [gamma-color-pipeline.md](gamma-color-pipeline.md)。
 
 ## 1. 文件与角色
 

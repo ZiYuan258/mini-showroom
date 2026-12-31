@@ -11,8 +11,7 @@
 | `src/main.cpp` | 窗口状态机：漫游/路线、调整目标、光照模式、阴影、深度图、光追快照、展台密度、动态分辨率与窗口标题 |
 | `src/app/RealtimeQuality.h` | 性能策略常量与纯函数：交互/停稳像素预算、`fitResolutionToBudget`、`shadowMapSizeFor`（拖动 512×512 / 停稳 1024×1024） |
 | `src/app/GalleryScene.h/.cpp` | 唯一场景装配入口：房间（含 T1/T2 贴图）、展台、角座、挡光板、9 件展品、两盏灯、初始相机、光源相机；实时、光追快照、离线预览与冒烟测试共用 |
-| `src/render/SoftwareRenderer.h/.cpp` | 实时 CPU 软件渲染：`SceneTextures`、`ShadingMode`、`RenderOptions`、`RenderStats`、`drawScene`、`renderLightDepthView`；纹理采样使用 `Texture::sampleFiltered`，输出经 `gamma::linearToSrgb8` |
-| `src/core/color/Gamma.h/.cpp` | sRGB 解码/编码、8 位量化与显示用编码查找表；详见 [gamma-color-pipeline.md](gamma-color-pipeline.md) |
+| `src/render/SoftwareRenderer.h/.cpp` | 实时 CPU 软件渲染：`SceneTextures`、`ShadingMode`、`RenderOptions`、`RenderStats`、`drawScene`、`renderLightDepthView`；纹理采样使用 `Texture::sampleFiltered` |
 | `src/app/Viewport.h/.cpp` | 只负责 freeglut 开窗、DPI 感知/客户区跟踪、键鼠按住状态/脉冲、定时回调、标题刷新与显示 CPU 帧缓冲（同尺寸 1:1，异尺寸双线性等比） |
 | `src/raytrace/RayLighting.*`、`RayIndirect.*` | 当前场景的 CPU 光追：直接光、至多一次镜面反射、半透明 alpha 合成 |
 | `tests/final/final_smoke.cpp` | 跨模块集成冒烟、状态断言与性能基准（CMake 目标 `final_smoke_tests`，33 项） |
@@ -22,7 +21,7 @@
 - `bool buildGalleryScene(Scene &scene, const std::string &assetDirectory, std::string *error = nullptr)` 清空并装配默认展厅；失败返回 `false`。
 - `setGalleryPlinthDensity(Scene &scene, int preset)` 只替换 `plinth` 实例网格，不动灯光、挡光板或其他对象。六档由 `galleryPlinthSpecForPreset` 给出：24×6、32×8、48×10、64×12（默认）、96×16、128×24；默认 1,664 面。主程序在换档后重建光源深度图，下一次光追快照重建 `RayScene`。
 - `SceneTextures::load` 与 `RayTextures::load` 都加载全部 16 个材质贴图槽（对应 13 张不同图片）：9 件展品共 11 个模型材质槽（9 个不透明 JPG + 油灯玻璃/火焰 2 个 RGBA PNG），房间 5 个槽（地板使用 `floor_marble_tiles.jpg`，四面墙使用 `wall_stone_slates.jpg`；天花板不绑定场景贴图）。按网格/材质槽索引缓存。`SceneTextures::translucentMaterials == 2`；`RayTextures::translucentSkipped` 仅为兼容旧输出恒为 0。
-- `Texture` 在 `Image` 加载后把 RGB **解码为线性光**（alpha 保持原字节/255），并构建完整 Mipmap 链（每级 2×2 盒式平均，RGB 在线性空间平均后用 `linearToSrgb8` 存回 sRGB 字节，直到 1×1）；`sampleBilinear(u,v,lod)` 在单层内做双线性，`sampleFiltered(u,v,ddx,ddy)` 由最大 UV 变化率计算 LOD 并在相邻两级间按小数 LOD 三线性混合，越界层自动钳制；返回的 `Texel.rgb` 都是线性值，最近邻 `sample` 保留给 M12 基础测试。实时渲染的 `SoftwareRenderer` 从 `Fragment::texCoordDdx/texCoordDdy` 取得屏幕空间 UV 导数；光追表面采样使用 `sampleBilinear(lod=0)`，不依赖 Mipmap 选择。
+- `Texture` 在 `Image` 加载后构建完整 Mipmap 链（每级 2×2 盒式平均，直到 1×1）；`sampleBilinear(u,v,lod)` 在单层内做双线性，`sampleFiltered(u,v,ddx,ddy)` 由最大 UV 变化率计算 LOD 并在相邻两级间按小数 LOD 三线性混合，越界层自动钳制；最近邻 `sample` 保留给 M12 基础测试。**当前不做 sRGB 解码/编码**：Mipmap 与双线性过滤直接对原始 `uint8/255` 值计算（RGB 与 alpha 相同），`Texture` 保存的也就是原始字节归一化值；`SoftwareRenderer` 最后的量化直接写回 8 位颜色。实时渲染的 `SoftwareRenderer` 从 `Fragment::texCoordDdx/texCoordDdy` 取得屏幕空间 UV 导数；光追表面采样使用 `sampleBilinear(lod=0)`，不依赖 Mipmap 选择。2026-12-31 短暂接入过的 Gamma 管线已撤销，见 [gamma-color-pipeline.md](gamma-color-pipeline.md) 的撤销说明。
 - `RoomSpec` 增加 `floorTileSize = 2.0F`（地板/天花板）与 `wallTileSize = 2.5F`（四面墙）；`makeRoomMesh` 为所有顶点生成 UV。`GalleryScene` 把 `floor_marble_tiles.jpg` 绑定到地板、`wall_stone_slates.jpg` 绑定到四面墙（T1 接影面 / T2 观察面）。
 
 ## 3. 实时软件渲染器
@@ -48,12 +47,6 @@ bool renderLightDepthView(Framebuffer &framebuffer, const LightDepthMap &map,
 - **阴影**：`ShadowBinding` 新增 `lightViewProjection` 与 `hasLightViewProjection`；渲染前调用 `prepareShadowBinding` 填充灯相机宽高比并缓存 `projection * view`，逐片元使用 `shadowVisibilityPrepared`，结果与旧 `shadowVisibility` 等价。`prepareShadowBinding` 后可直接传给 `shadePointShadowed`。
 - **半透明 pass**：`opacity < 1`（或玻璃/火焰贴图）的材质组按质心到相机距离从远到近排序，逐片元 alpha 混合，不写深度；不透明 pass 先完成。因此油灯玻璃与火焰不再被跳过。
 - 深度图视图 `renderLightDepthView` 只写颜色、不写深度，按地图宽高比居中显示，暗=近、亮=远；`L` 在主程序中切换实时彩色/深度图。
-
-### 3.1 Gamma / sRGB 色彩管线（2026-12-31 后续）
-
-- `gamma::srgbToLinear(float)`、`gamma::srgb8ToLinear(std::uint8_t)`、`gamma::linearToSrgb(float)`、`gamma::linearToSrgb8(float)` 实现 IEC 61966-2-1 传递函数（解码阈值 0.04045、编码阈值 0.0031308、斜率 12.92、指数 2.4）；非有限输入返回 0，越界先钳制。
-- 颜色空间约定：图像文件与 UI/调试颜色按 sRGB 显示值解释；`Scene` 的材质/灯光/背景字段按线性 RGB 解释；纹理 RGB 在 `Texture` 构造时解码，alpha 不参与伽马转换；所有光照、阴影、间接光与透明 alpha 混合在线性空间完成，仅最终写颜色缓冲/光追输出时编码一次。
-- `SoftwareRenderer` 的 `toColor32` 与半透明 pass 使用 `linearToSrgb8` 写输出；透明混合先把目标 `Color32` 用 `srgb8ToLinear` 解码，再计算 `back + (src - back) * alpha`。`RayLighting`/`RayIndirect` 的 `toChannel` 与 `main.cpp` 清屏背景同样编码；`gamma::linearToSrgb8` 用 4096 段预计算表加线性插值避免逐片元 `pow`，`srgb8ToLinear` 用 256 项解码表。UI、小地图、光源深度图不经过 Gamma。
 
 ## 4. 输入与状态
 
@@ -88,6 +81,7 @@ bool renderLightDepthView(Framebuffer &framebuffer, const LightDepthMap &map,
 - `src/app/RealtimeQuality.h`：`kInteractivePixelBudget=480×270=129600`、`kRealtimePixelBudget=960×540=518400`、`kFullShadowSize=1024`、`kInteractiveShadowSize=512`；`fitResolutionToBudget(width,height,pixelBudget)` 返回保持纵横比且总像素不超过预算的 `Resolution`（非法输入返回 `{0,0}`；不超过预算时保持原尺寸，至少 2×2）；`shadowMapSizeFor(interactive)` 在拖动时返回 512、停稳时返回 1024。
 - `src/main.cpp`：`F` 移到主灯/挡光板后的连续移动（`W/A/S/D/Q/E`）现在与相机/路线移动一样设置 `continuousMotion`，从而走 480×270 交互帧；拖动时 `renderLightDepthMap` 使用 `shadowMapSizeFor(true)=512` 并置 `shadowMapNeedsRefine`，停稳后的下一拍 `!lowResolutionInteractive && shadowMapNeedsRefine` 分支先以 1024×1024 重建阴影图，再以 `kRealtimePixelBudget` 触发一次主画面细化。窗口小于预算时 `fitResolutionToBudget` 保持窗口尺寸，不会为了凑预算而放大。
 - 显示链、光追快照、光源深度图视图和小地图缩放语义不变；深度图视图仍用完整 1024×1024 阴影图、原生/等比显示。
+- **色彩约定**：当前管线不做 sRGB 解码或编码（贴图字节/255 直接参与过滤、光照、透明混合与输出量化），因此最后写回颜色缓冲的目标帧就是原始字节值；Gamma 管线撤销的历史与原因见 [gamma-color-pipeline.md](gamma-color-pipeline.md)。
 
 ## 6. CPU 光追快照
 
@@ -107,10 +101,10 @@ cmake --build --preset debug
 .\build\debug\showroom.exe
 ```
 
-- 2026-12-31 最终性能回归（含本轮交互性能收尾）：Debug 与 Release 均构建成功；25 套测试合计 **979 项全部通过**，两侧各 979 项 `[PASS]`、0 失败、每套退出码 0。各套目标项数：13 / 13 / 26 / 32 / 51 / 39 / 49 / 94 / 61 / 34 / 30 / 24 / 23 / 24 / 18 / 23 / 23 / 25 / 33 / 57 / 62 / 97 / 57 / 38 / 33（按 `tests/README.md` 顺序；`final_smoke_tests` 由 28 增至 33）。新增 5 项断言覆盖 `fitResolutionToBudget` 的 1440×810 交互→480×270、1440×810/1920×1080 停稳→960×540、320×180 小窗不放大，以及 `shadowMapSizeFor(true/false)` 的 512/1024 策略；上一轮 Gamma 回归为 25 套 / 974 项。
-- Release 性能基准（本机当前构建，含阴影、Mipmap/过滤与 sRGB 编码）：960×540 Phong+阴影 131.7 ms/帧、Phong 无阴影 123.0 ms/帧、Gouraud+阴影 48.3 ms/帧、Flat+阴影 41.8 ms/帧；640×360 Phong 62.7 ms、480×270 Phong 38.7 ms、320×180 Phong 21.5 ms；**1440×810 未限幅原生 Phong+阴影 283.3 ms/帧**（停稳上限 960×540 为 131.7 ms/帧，省约 151.6 ms/帧，约 53.5%）。阴影图重建：1024×1024 38.3 ms/次，512×512 19.9 ms/次（省 18.4 ms/次，约 48%）。上一轮 Gamma 的 133.2 / 49.2 / 43.4 ms、480×270 40.0 ms、320×180 22.4 ms 及更早数值仅作历史对比。
-- 桌面实际启动 Release `showroom.exe`：当前环境 `showroom` 窗口 bounds 962×572、客户区 960×540；初始标题为 `Mini 3D Showroom | Phong | shadows ON | Free Roam | adjust: Camera | plinth 64x12`，画面正常；按 `F` 后标题变为 `... adjust: Key Light ...`，按住 `W` 约 650 ms 的截图为低分辨率连续交互帧，松开约 1.6 s 后自动细化且阴影随主灯移动更新，无报错/崩溃；`P` 进入 `CPU Ray 320x240 (16:9 view)`（4:3 画布等比居中），再按 `P` 返回实时，标题恢复。验证后进程已关闭。当前桌面窗口为 960×540，1440×810 窗口下的停稳上限由上述 `fitResolutionToBudget` 断言覆盖；更早 150% DPI 窗口的显示链验收见提交 `c984391` 与 `docs/devlog/2026-12-31-04.md`。
-- 上一轮 Gamma 的桌面验收（150% DPI）与旧基准保留在 `docs/devlog/2026-12-31-05.md`；本轮未改动 UI、小地图、光追和颜色语义。
+- 2026-12-31 最终性能回归（Gamma 撤销后）：Debug 与 Release 均构建成功；24 套测试合计 **966 项全部通过**，两侧各 966 项 `[PASS]`、0 失败、每套退出码 0。各套目标项数：13 / 26 / 32 / 51 / 39 / 49 / 94 / 61 / 34 / 30 / 24 / 23 / 24 / 18 / 23 / 23 / 25 / 33 / 57 / 62 / 97 / 57 / 38 / 33（按 `tests/README.md` 顺序；`final_smoke_tests` 由 28 增至 33）。新增 5 项断言覆盖 `fitResolutionToBudget` 的 1440×810 交互→480×270、1440×810/1920×1080 停稳→960×540、320×180 小窗不放大，以及 `shadowMapSizeFor(true/false)` 的 512/1024 策略。
+- Release 性能基准（本机当前构建，含阴影、Mipmap/过滤、不含 Gamma 编码）：960×540 Phong+阴影 112.0 ms/帧、Gouraud+阴影 43.8 ms/帧、Flat+阴影 36.9 ms/帧、Phong 无阴影 101.9 ms/帧；640×360 Phong 55.2 ms、480×270 Phong 34.4 ms、320×180 Phong 19.6 ms；**1440×810 未限幅原生 Phong+阴影 240.0 ms/帧**（停稳上限 960×540 为 112.0 ms/帧，省约 128.0 ms/帧，约 53.3%）。阴影图重建：1024×1024 37.7 ms/次，512×512 19.8 ms/次（省 17.9 ms/次，约 47.5%）。历史 Gamma 版本的 131.7 / 48.3 / 41.8 ms 等数值仅作对比。
+- 桌面最终回归（无 Gamma）：当前环境 `showroom` 窗口 bounds 962×572、客户区 960×540；初始标题为 `Mini 3D Showroom | Phong | shadows ON | Free Roam | adjust: Camera | plinth 64x12`，画面正常且为原深色对比；按住 `W` 移动后松开可正常停稳细化；`P` 进入 `CPU Ray 320x240 (16:9 view)` 的光追视图、再按 `P` 返回实时，标题恢复；验证结束后进程已关闭。更早的 150% DPI 双线性显示验收见 `docs/devlog/2026-12-31-04.md`，该版本在撤销 Gamma 后保持相同显示链。
+- 历史（Gamma 启用时）的 25 套 979 项与 `docs/devlog/2026-12-31-05.md`、`docs/devlog/2026-12-31-06.md` 中的基准仅作记录；2026-12-31 已按用户要求撤销 Gamma 并恢复为 24 套 966 项，原因见 `docs/devlog/2026-12-31-07.md` 与任务书符合性审查第十六章。
 - 三组对照实验仍为空目录；无鼠标视角控制，全部操作由键盘完成。
 
 ## 8. 自测问题
@@ -126,10 +120,7 @@ cmake --build --preset debug
 9. 如果 480×270 交互帧仍用 Windows/GL 最近邻放大，边缘和远处纹理分别会出现什么问题？为什么现在按比例放大同时不会变形？
 10. 光追路径为何用 `sampleBilinear(lod=0)` 而不是完整的 `sampleFiltered`？
 11. `Texture::sample` 最近邻为何保留？它与实时管线当前使用的 `sampleFiltered` 有哪些语义差异？
-12. 为什么贴图字节必须解码为线性值才能参与光照和透明混合？alpha 为什么不做 sRGB 解码？
-13. 为什么 Mipmap 的 RGB 平均必须在线性空间做？0 与 255 的 2×2 平均在 sRGB 空间直接平均会得到什么，正确显示值应是多少？
-14. 场景材质的 `diffuse`、灯光颜色、`scene.background` 与贴图 RGB 在 Gamma 约定上有什么不同？哪些数据只做显示值直写？
-15. 实时透明 pass 中目标帧缓冲为什么要先解码再混合？`linearToSrgb8` 的 4096 段表与精确 `linearToSrgb` 的关系是什么？
-16. 为什么灯/挡光板拖动也要设置 `continuousMotion`？不设置会让阴影图与主画面分辨率走哪条路径？
-17. 停稳后为什么必须先重建 1024×1024 阴影图再细化主画面？如果继续沿用拖动期的 512×512 阴影图会有什么问题？
-18. 1440×810 窗口停稳后为什么只渲染 960×540？`Viewport::present` 如何显示它，怎样保证不变形？为什么 320×180 小窗不会被强行放大到 480×270？
+12. 为什么灯/挡光板拖动时也要设置 `continuousMotion`？不设置会让阴影图与主画面分辨率走哪条路径？
+13. 停稳后为什么必须先重建 1024×1024 阴影图再细化主画面？如果继续沿用拖动期的 512×512 阴影图会有什么问题？
+14. 1440×810 窗口停稳后为什么只渲染 960×540？`Viewport::present` 如何显示它，怎样保证不变形？为什么 320×180 小窗不会被强行放大到 480×270？
+15. 当前为什么不做 sRGB/Gamma？启用后会改变哪些计算与观感，撤销 Gamma 后哪些优化仍然保留？

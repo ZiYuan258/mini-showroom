@@ -1,7 +1,6 @@
 #include "app/GalleryScene.h"
 #include "app/RealtimeQuality.h"
 #include "app/Viewport.h"
-#include "core/color/Gamma.h"
 #include "core/framebuffer/Framebuffer.h"
 #include "nav/Minimap.h"
 #include "nav/TourPlayer.h"
@@ -38,9 +37,11 @@ namespace
 
     Color32 toColor32(const Vec3 &color) noexcept
     {
-        // Scene 背景色按线性光配置；帧缓冲保存显示编码，因此这里做一次 sRGB 编码。
-        return Color32{gamma::linearToSrgb8(color.x), gamma::linearToSrgb8(color.y),
-                       gamma::linearToSrgb8(color.z), 255};
+        auto channel = [](float value) {
+            const float clamped = std::clamp(value, 0.0F, 1.0F);
+            return static_cast<std::uint8_t>(clamped * 255.0F + 0.5F);
+        };
+        return Color32{channel(color.x), channel(color.y), channel(color.z), 255};
     }
 
     enum class AdjustTarget
