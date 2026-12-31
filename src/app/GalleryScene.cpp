@@ -6,6 +6,7 @@
 #include "geometry/Room.h"
 #include "geometry/StageProps.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <utility>
@@ -88,9 +89,36 @@ float galleryBaffleYawRadians() noexcept
     return 0.5F * kPi;
 }
 
+float galleryBaffleMaxElevation() noexcept
+{
+    const RoomSpec room;
+    const BaffleSpec baffle;
+    return std::max(0.0F, room.height - baffle.height);
+}
+
+Vec2 galleryBaffleHorizontalLimits(float yawRadians) noexcept
+{
+    const RoomSpec room;
+    const BaffleSpec baffle;
+    const float c = std::fabs(std::cos(yawRadians));
+    const float s = std::fabs(std::sin(yawRadians));
+    const float halfX = 0.5F * (baffle.width * c + baffle.thickness * s);
+    const float halfZ = 0.5F * (baffle.width * s + baffle.thickness * c);
+    constexpr float kOldMoveLimit = 5.2F;
+    constexpr float kWallMargin = 0.08F;
+    const float limitX = std::min(kOldMoveLimit, 0.5F * room.width - halfX - kWallMargin);
+    const float limitZ = std::min(kOldMoveLimit, 0.5F * room.depth - halfZ - kWallMargin);
+    return {std::max(0.0F, limitX), std::max(0.0F, limitZ)};
+}
+
 Mat4 makeGalleryBaffleTransform(const Vec3 &position) noexcept
 {
-    return Mat4::translation(position) * Mat4::rotationY(galleryBaffleYawRadians());
+    return makeGalleryBaffleTransform(position, galleryBaffleYawRadians());
+}
+
+Mat4 makeGalleryBaffleTransform(const Vec3 &position, float yawRadians) noexcept
+{
+    return Mat4::translation(position) * Mat4::rotationY(yawRadians);
 }
 
 bool buildGalleryScene(Scene &scene, const std::string &assetDirectory, std::string *error)

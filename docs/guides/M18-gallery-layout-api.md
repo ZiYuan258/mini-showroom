@@ -5,6 +5,8 @@
 > **状态：已实现并验收（2026-12-30）。** 本层在 `src/geometry/StageProps.h/.cpp` 中用程序生成四角方座与挡光板，在 `src/geometry/ExhibitLayout.h/.cpp` 中计算模型包围盒、把模型底面中心吸附到锚点的变换，并登记 9 个展位；`src/main.cpp` 把道具、9 件真实 OBJ 与它们的基色贴图接入同一套渲染管线。新增 `tests/exhibit/` 的 25 项测试；实际运行 `exhibit_tests` **25 项 `[PASS]`、0 项 `[FAIL]`**（`ALL PASSED (0 failure(s))`，退出码 0），十七套测试合计 **577 项**全过。`showroom.exe` 当前窗口标题为 `Mini 3D Showroom - M18 - Gallery Layout`。
 >
 > **最终整合说明（2026-12-31）**：下文关于 `main.cpp` 跳过半透明材质、使用最近邻 `sample` 的描述属于 M18 阶段；当前由 `src/render/SoftwareRenderer.*` 统一以 `sampleFiltered`（Mipmap 三线性）渲染全部不透明/半透明材质，场景由 `src/app/GalleryScene.*` 装配。见 [final-integration-api.md](final-integration-api.md)。
+>
+> **挡光板 6DOF 补充（2026-12-31 后续）**：`GalleryScene.*` 追加 `galleryBaffleHomePosition()`、`galleryBaffleYawRadians()`、`galleryBaffleMaxElevation()`、`galleryBaffleHorizontalLimits(yawRadians)` 与 `makeGalleryBaffleTransform(position[, yawRadians])`。默认位置 `(4.85, 0, -0.20)`、朝向 90°（宽边沿 Z，等价于历史 `rotationY(π/2)` 布局）、底面最高 `3.4 m`；旧单参数变换固定默认朝向，新双参数变换为 `translation(position) * rotationY(yawRadians)`。水平限位对 X/Z 分别为 `min(5.2, roomHalf - halfExtent - 0.08)`，转向水平时自动收紧避免穿墙。主程序选中 Baffle 时支持 `W/A/S/D` 水平移动、`Q/E` 升降、`←/→` 绕 Y 旋转、`R` 复位位置与朝向；小地图标记同步更新。详见 [final-integration-api.md](final-integration-api.md)。
 
 ## 1. 文件与角色
 

@@ -1,6 +1,6 @@
 # M19 接口使用说明：相机漫游与键盘观察
 
-> **最终整合补充（2026-12-31）**：`RoamInput` 在原移动/转向与 M20 路线脉冲之外追加 `cycleAdjustTarget`（F）、`shadingToggle`（G）、`shadowToggle`（H）、`depthViewToggle`（V）、`rayViewToggle`（P）、`indirectToggle`（I）、`plinthDensityDown/Up`（Z/X）；`Viewport` 按下时置脉冲并在回调后统一清零。主程序用它们驱动调整目标、着色/阴影/深度图/光追与展台密度；`R` 在调整主灯/挡光板时恢复对象初始位置。最终状态机见 [final-integration-api.md](final-integration-api.md)。
+> **最终整合补充（2026-12-31）**：`RoamInput` 在原移动/转向与 M20 路线脉冲之外追加 `cycleAdjustTarget`（F）、`shadingToggle`（G）、`shadowToggle`（H）、`depthViewToggle`（V）、`rayViewToggle`（P）、`indirectToggle`（I）、`plinthDensityDown/Up`（Z/X）；`Viewport` 按下时置脉冲并在回调后统一清零。主程序用它们驱动调整目标、着色/阴影/深度图/光追与展台密度；`R` 在调整主灯时恢复初始位置，在调整挡光板时同时恢复初始位置与 90° 朝向。选中挡光板时复用 `W/A/S/D` 沿相机水平朝向移动、`Q/E` 升降、方向键 `←/→` 绕世界 Y 旋转，此时相机本身不再移动/转向；未选中挡光板时 M19 的相机控制语义不变。最终状态机见 [final-integration-api.md](final-integration-api.md)。
 
 > 返回 [接口文档索引](README.md) ｜ 背景与实现笔记见教学工作区 `pbl/plan/modules/M19-camera-roam.md`
 >

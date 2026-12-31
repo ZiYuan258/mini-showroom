@@ -1,6 +1,6 @@
 # M21 接口使用说明：二维导航小地图与 CPU 二维绘制
 
-> **最终整合补充（2026-12-31）**：布局与图元按 `uiScale = min(width/960, height/540)` 等比缩放；`MinimapLayout` 新增 `uiScale`，面板/绘图区/线宽/点半径均随帧缓冲缩放，保证 480×270 交互帧放大到 960×540 窗口后屏幕占比一致（修复小地图放大遮挡右半屏）。`drawGalleryMinimap` 新增可选 `baffleCenter`（XZ 平面，默认初始位置），紫色挡光板标记随移动更新；旧四参调用保持兼容。最终接线见 [final-integration-api.md](final-integration-api.md)。
+> **最终整合补充（2026-12-31）**：布局与图元按 `uiScale = min(width/960, height/540)` 等比缩放；`MinimapLayout` 新增 `uiScale`，面板/绘图区/线宽/点半径均随帧缓冲缩放，保证 480×270 交互帧放大到 960×540 窗口后屏幕占比一致（修复小地图放大遮挡右半屏）。`drawGalleryMinimap` 新增可选 `baffleCenter`（XZ 平面，默认初始位置）与 `baffleYawRadians`（绕世界 Y 的朝向，默认 `π/2`，宽边沿 Z），紫色挡光板标记随位置移动并随朝向旋转；旧四参/五参调用保持兼容。当前 `minimap_tests` 63 项通过（含旋转后标记端点与面板内包围盒检查）；最终接线见 [final-integration-api.md](final-integration-api.md)。
 
 > 返回 [接口文档索引](README.md) ｜ 背景与算法推导见教学工作区 `pbl/plan/modules/M21-navigation-map.md`
 >
@@ -188,14 +188,15 @@ MinimapLayout makeGalleryMinimapLayout(int framebufferWidth, int framebufferHeig
 ```cpp
 void drawGalleryMinimap(Framebuffer &framebuffer, const CameraPose &camera, bool tourActive,
                         std::size_t activeStop,
-                        Vec2 baffleCenter = Vec2{4.85F, -0.20F});
+                        Vec2 baffleCenter = Vec2{4.85F, -0.20F},
+                        float baffleYawRadians = 1.5707963268F);
 ```
 
 调用顺序与固定数据来源：
 
 1. 取 `makeGalleryMinimapLayout`，无效直接返回；创建 `Canvas2D(framebuffer, layout.panel)`。
 2. 半透明深蓝面板底 `{8,15,24,220}` 与 2 像素边框 `{142,184,220,255}`；绘图区底 `{28,46,64,218}` 与边框。随后画房间外框（`RoomSpec` 的 12×12 m 外廓），北向三角在绘图区上方。
-3. 中央展台用 `EllipsePlinthSpec` 的 `radiusX/radiusZ` 采 48 点椭圆，填充暖棕 `{132,106,63}` 并描亮边；四角座来自 `galleryCornerStandCenters()` 加 `CornerStandSpec(width,depth)` 的俯视矩形，填充钢蓝 `{75,98,124}` 并描边；挡光板与 `main.cpp` 同位置 `(x=4.85,z=-0.20)`、宽沿 Z，用 3 像素紫色线段 `{178,112,190}` 表示。
+3. 中央展台用 `EllipsePlinthSpec` 的 `radiusX/radiusZ` 采 48 点椭圆，填充暖棕 `{132,106,63}` 并描亮边；四角座来自 `galleryCornerStandCenters()` 加 `CornerStandSpec(width,depth)` 的俯视矩形，填充钢蓝 `{75,98,124}` 并描边；挡光板使用 `baffleCenter`（默认 `(x=4.85,z=-0.20)`）与 `baffleYawRadians`（默认 90°），按当前绕 Y 朝向在 XZ 平面投影成线段，用 3 像素紫色线段 `{178,112,190}` 表示，因此会随编辑位置移动并旋转。
 4. 路线直接读全局 `galleryTourRoute()`：每段在最外侧循环采样 `kMinimapRouteSamplesPerSegment=16` 个参数 `t=k/16` 的**相机 eye**，8 段共 128 点，映射 `eye.x/eye.z` 后闭合成青色折线 `{78,205,236}`、线宽 1。采样点与 Bézier 段数、停靠点数绑定 M20；若路线目录改了要保持常量/调用一致。
 5. 8 个停靠点用 `route.stops[i].pose.eye` 的 x/z 映射并四舍五入为整数中心：普通为半径 3 的暖黄实心点；仅当 `tourActive==true && i==activeStop` 时改为半径 6 金黄实心点加半径 7、厚度 2 的同色圆环；越界 `activeStop` 不回绕、不高亮。
 6. 相机标记只在 `eye.x/eye.z/yaw` 有限时绘制：从 `forwardFromAngles(yaw±38.5°,0)` 得 77° 水平 FOV 两边，以相机为顶点画半透明黄色视野扇（长 `min(28,0.25*plotWidth)` 像素，默认 28）；相机方向 `forward.x/forward.z` 映射到平面，`screenRight=(-forward.z,forward.x)`，绿色三角 `{112,255,153}` 尖端朝前 10 像素、底边在后 4 像素、半宽 3.5，再描深绿边。相机字段无效时到此返回，地图与路线仍保留。
@@ -247,7 +248,7 @@ M21: minimap exit visible=1, frames rendered 5
   - `M20: 8 stops, 8 cubic bezier segments, dwell 1.5 s, segment 5.0 s`
   - `M20: T tour/manual, Space pause, N/B or 1-8 jump stop, R stop 1, Esc exit`
 - `M21: minimap 236x236, 8 stops, 16 samples/segment, CPU line/circle/fill/clip`
-- `final_smoke_tests`: 480×270 与 960×540 的 `uiScale`、面板占帧比例一致；`baffleCenter` 改变时紫色标记按比例移动且面板外像素不变。
+- `final_smoke_tests` 与 `minimap_tests`: 480×270 与 960×540 的 `uiScale`、面板占帧比例一致；`baffleCenter` 改变时紫色标记按比例移动、`baffleYawRadians` 改变时线段绕中心旋转，两种输入下均保持面板外像素不变、深度不写（`minimap_tests` 当前 63 项通过）。
   - `M21: M toggles minimap (default on), Esc exit`
   - `M19: scene 65306 triangles, 632225 shaded fragments, 1048576 shadow pixels written`
 - 实际窗口交互（向窗口投递 `WM_KEYDOWN/WM_KEYUP`，不是物理键盘）：首帧右上角显示深蓝面板、暖棕椭圆展台、四个方座、紫色挡板、青色闭合路线、8 个暖黄停靠点、北向三角与入口绿色相机箭头/黄色视野扇；按 `M` 后小地图消失、露出完整三维画面，再按 `M` 恢复。进入路线 `T`、按 `8` 停到大象机位后，相机 Green Arrow/视野扇移到地图左下，西南角 stop 8 变为更大金色高亮；该实际窗口截图保存为 `docs/images/m21-navigation-map.png`。退出摘要为：

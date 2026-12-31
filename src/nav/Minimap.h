@@ -34,7 +34,9 @@ MinimapLayout makeGalleryMinimapLayout(int framebufferWidth, int framebufferHeig
 // 在 CPU 颜色缓冲上叠加展厅俯视导航图：房间、中央椭圆展台、四角方座、挡光板、
 // M20 的 8 段闭合参观路线与 8 个停靠点，以及当前相机的视野扇和朝向箭头。
 // tourActive/activeStop 只用于高亮当前路线的停靠点；baffleCenter 是挡光板在 XZ
-// 平面的当前位置，使可移动挡光板与实时场景保持一致；不修改深度缓冲，不调用 OpenGL。
+// 平面的当前位置、baffleYawRadians 是它绕世界 Y 轴的当前朝向（默认 90°，宽边沿 Z）；
+// 这样可移动、旋转的挡光板与实时场景保持一致；不修改深度缓冲，不调用 OpenGL。
 void drawGalleryMinimap(Framebuffer &framebuffer, const CameraPose &camera, bool tourActive,
                         std::size_t activeStop,
-                        Vec2 baffleCenter = Vec2{4.85F, -0.20F});
+                        Vec2 baffleCenter = Vec2{4.85F, -0.20F},
+                        float baffleYawRadians = 1.5707963268F);

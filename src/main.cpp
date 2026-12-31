@@ -93,6 +93,15 @@ namespace
         return ShadingMode::Phong;
     }
 
+    float wrapAngleRadians(float radians) noexcept
+    {
+        constexpr float kTwoPi = 6.28318530717958647692F;
+        radians = std::fmod(radians, kTwoPi);
+        if (radians < 0.0F)
+            radians += kTwoPi;
+        return radians;
+    }
+
     enum class PendingRefine
     {
         None,
@@ -151,12 +160,20 @@ int main()
     Light &keyLight = scene.lights[0];
     const Vec3 lightHome = keyLight.position;
     const Vec3 baffleHome = galleryBaffleHomePosition();
+    const float baffleHomeYaw = galleryBaffleYawRadians();
     Vec3 bafflePosition = baffleHome;
+    float baffleYaw = baffleHomeYaw;
+    const auto clampBaffleToRoom = [&]() {
+        const Vec2 limits = galleryBaffleHorizontalLimits(baffleYaw);
+        bafflePosition.x = std::clamp(bafflePosition.x, -limits.x, limits.x);
+        bafflePosition.z = std::clamp(bafflePosition.z, -limits.y, limits.y);
+    };
     if (MeshInstance *baffle = scene.instance(static_cast<std::size_t>(baffleIndex)))
     {
-        // 与 GalleryScene 的初始挡光板位置保持一致。
+        // 与 GalleryScene 的初始挡光板位置和朝向保持一致。
         bafflePosition = baffleHome;
-        baffle->transform = makeGalleryBaffleTransform(bafflePosition);
+        baffleYaw = baffleHomeYaw;
+        baffle->transform = makeGalleryBaffleTransform(bafflePosition, baffleYaw);
     }
 
     Camera lightCamera = makeGalleryLightCamera(scene.camera, keyLight.position);
@@ -246,7 +263,7 @@ int main()
         if (showMinimap)
             drawGalleryMinimap(framebuffer, cameraController.pose(), tourMode,
                                tourPlayer.currentStop(),
-                               Vec2{bafflePosition.x, bafflePosition.z});
+                               Vec2{bafflePosition.x, bafflePosition.z}, baffleYaw);
     };
 
     const auto renderRealtimeFrame = [&](realtime_quality::FrameStage stage) {
@@ -295,10 +312,11 @@ int main()
                     rayStats.primaryRays, rayStats.primaryHits, rayStats.misses,
                     rayStats.reflectionRays, rayStats.reflectionHits,
                     rayStats.shadowRays, rayStats.shadowBlocked);
-        std::printf("  camera eye (%.3f, %.3f, %.3f) yaw %.3f pitch %.3f | key light (%.3f, %.3f, %.3f) | baffle (%.3f, %.3f, %.3f)\n",
+        std::printf("  camera eye (%.3f, %.3f, %.3f) yaw %.3f pitch %.3f | key light (%.3f, %.3f, %.3f) | baffle (%.3f, %.3f, %.3f) yaw %.1f deg\n",
                     pose.eye.x, pose.eye.y, pose.eye.z, pose.yaw, pose.pitch,
                     keyLight.position.x, keyLight.position.y, keyLight.position.z,
-                    bafflePosition.x, bafflePosition.y, bafflePosition.z);
+                    bafflePosition.x, bafflePosition.y, bafflePosition.z,
+                    baffleYaw * 180.0F / 3.14159265358979323846F);
         return true;
     };
 
@@ -338,7 +356,7 @@ int main()
     std::printf("Plinth sampling density: Z decrease / X increase preset (default %dx%d); presets 24x6, 32x8, 48x10, 64x12, 96x16, 128x24\n",
                 galleryPlinthSpecForPreset(plinthDensityPreset).radialSegments,
                 galleryPlinthSpecForPreset(plinthDensityPreset).heightSegments);
-    std::printf("When adjust target is Key Light or Baffle: W/A/S/D move it, Q/E raise/lower the light, R restores its home position. The shadow map is rebuilt after every move.\n");
+    std::printf("When adjust target is Key Light: W/A/S/D move it, Q/E raise/lower it. When it is Baffle: W/A/S/D move horizontally, Q/E lower/raise it, Left/Right rotate it around Y. R restores home position and orientation. The shadow map is rebuilt after every move.\n");
     std::printf("Window: %dx%d physical pixels (DPI aware); display 1:1 at native size, bilinear aspect-fit when scaled. Adaptive render: about 480x270 (same aspect) while moving, 960x540 quick preview when still, then native window pixels for the settled frame.\n",
                 viewport.width(), viewport.height());
     const auto renderFrame = [&](float deltaSeconds, const RoamInput &input) -> bool {
@@ -511,9 +529,10 @@ int main()
                 else if (adjustTarget == AdjustTarget::Baffle)
                 {
                     bafflePosition = baffleHome;
+                    baffleYaw = baffleHomeYaw;
                     if (MeshInstance *baffle = scene.instance(static_cast<std::size_t>(baffleIndex)))
-                        baffle->transform = makeGalleryBaffleTransform(bafflePosition);
-                    std::printf("Baffle restored to home position.\n");
+                        baffle->transform = makeGalleryBaffleTransform(bafflePosition, baffleYaw);
+                    std::printf("Baffle restored to home position and orientation.\n");
                 }
                 geometryChanged = true;
                 changed = true;
@@ -539,15 +558,33 @@ int main()
                 }
                 else
                 {
-                    bafflePosition.x = std::clamp(bafflePosition.x + delta.x, -5.2F, 5.2F);
-                    bafflePosition.y = 0.0F;
-                    bafflePosition.z = std::clamp(bafflePosition.z + delta.z, -5.2F, 5.2F);
+                    bafflePosition.x += delta.x;
+                    bafflePosition.y = std::clamp(bafflePosition.y + delta.y, 0.0F,
+                                                  galleryBaffleMaxElevation());
+                    bafflePosition.z += delta.z;
+                    clampBaffleToRoom();
                     if (MeshInstance *baffle = scene.instance(static_cast<std::size_t>(baffleIndex)))
-                        baffle->transform = makeGalleryBaffleTransform(bafflePosition);
+                        baffle->transform = makeGalleryBaffleTransform(bafflePosition, baffleYaw);
                 }
                 geometryChanged = true;
                 changed = true;
                 continuousMotion = true;
+            }
+            if (adjustTarget == AdjustTarget::Baffle && deltaSeconds > 0.0F)
+            {
+                const float turnAxis = (input.turnLeft ? 1.0F : 0.0F) -
+                                       (input.turnRight ? 1.0F : 0.0F);
+                if (turnAxis != 0.0F)
+                {
+                    baffleYaw = wrapAngleRadians(
+                        baffleYaw + turnAxis * cameraController.settings().turnSpeed * deltaSeconds);
+                    clampBaffleToRoom();
+                    if (MeshInstance *baffle = scene.instance(static_cast<std::size_t>(baffleIndex)))
+                        baffle->transform = makeGalleryBaffleTransform(bafflePosition, baffleYaw);
+                    geometryChanged = true;
+                    changed = true;
+                    continuousMotion = true;
+                }
             }
         }
 

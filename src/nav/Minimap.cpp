@@ -98,7 +98,7 @@ MinimapLayout makeGalleryMinimapLayout(int framebufferWidth, int framebufferHeig
 }
 
 void drawGalleryMinimap(Framebuffer &framebuffer, const CameraPose &camera, bool tourActive,
-                        std::size_t activeStop, Vec2 baffleCenter)
+                        std::size_t activeStop, Vec2 baffleCenter, float baffleYawRadians)
 {
     const MinimapLayout layout = makeGalleryMinimapLayout(framebuffer.width(), framebuffer.height());
     if (!layout.valid())
@@ -150,12 +150,17 @@ void drawGalleryMinimap(Framebuffer &framebuffer, const CameraPose &camera, bool
         canvas.drawPolyline(square, true, kStandEdge, scaledPixels(1.0F));
     }
 
-    // 挡光板绕 Y 转 90°，宽边沿 Z；位置随可移动挡光板的实时状态更新。
+    // 挡光板宽边方向随实例绕 Y 转动：局部 +X 经 rotationY(yaw) 后为
+    // (cos yaw, 0, -sin yaw)，地图上 Z 向下，因此屏幕方向为 (cos yaw, -sin yaw)。
     const BaffleSpec baffleSpec;
+    const float halfWidth = 0.5F * baffleSpec.width;
+    const Vec2 baffleAxis{std::cos(baffleYawRadians), -std::sin(baffleYawRadians)};
     const Vec2 baffleMin =
-        layout.worldToMap(baffleCenter.x, baffleCenter.y - 0.5F * baffleSpec.width);
+        layout.worldToMap(baffleCenter.x - baffleAxis.x * halfWidth,
+                          baffleCenter.y - baffleAxis.y * halfWidth);
     const Vec2 baffleMax =
-        layout.worldToMap(baffleCenter.x, baffleCenter.y + 0.5F * baffleSpec.width);
+        layout.worldToMap(baffleCenter.x + baffleAxis.x * halfWidth,
+                          baffleCenter.y + baffleAxis.y * halfWidth);
     canvas.drawLine(baffleMin, baffleMax, kBaffle, scaledPixels(3.0F));
 
     const TourRoute &route = galleryTourRoute();

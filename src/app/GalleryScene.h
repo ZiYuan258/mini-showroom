@@ -17,10 +17,16 @@ bool buildGalleryScene(Scene &scene, const std::string &assetDirectory,
 // 宽高比由 renderLightDepthMap / shadowVisibility 按阴影图尺寸决定。
 Camera makeGalleryLightCamera(const Camera &baseCamera, const Vec3 &lightPosition);
 
-// 挡光板的初始世界位置、朝向，以及“位置 + 固定朝向”的组合变换。
+// 挡光板的初始世界位置、朝向、最高底面高度，以及“位置 + 绕 Y 朝向”的组合变换。
+// 默认朝向等价于 90°，此时宽边沿世界 Z 方向，是实验和初始展厅的基准姿态。
 Vec3 galleryBaffleHomePosition() noexcept;
 float galleryBaffleYawRadians() noexcept;
+float galleryBaffleMaxElevation() noexcept;
+// 给定挡板绕 Y 的朝向，返回其中心在 x/z 上允许的最大绝对值。
+// 默认 90° 时与历史 ±5.2 平移范围一致；转到近水平时自动收紧，避免穿出房间。
+Vec2 galleryBaffleHorizontalLimits(float yawRadians) noexcept;
 Mat4 makeGalleryBaffleTransform(const Vec3 &position) noexcept;
+Mat4 makeGalleryBaffleTransform(const Vec3 &position, float yawRadians) noexcept;
 
 // 中央椭圆展台的采样密度档位。默认档位与 EllipsePlinthSpec 默认值一致（64×12）。
 inline constexpr int kGalleryPlinthDensityPresetCount = 6;

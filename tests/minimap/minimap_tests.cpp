@@ -539,6 +539,43 @@ int runMinimapTests()
                 ++movedPurple;
         check(movedPurple > 0 && !sameColor(movedBaffle.pixel(910, 126), Color32{178, 112, 190, 255}),
               "moving the baffle moves its purple minimap marker away from the home position");
+        const Color32 bafflePurple{178, 112, 190, 255};
+        const auto purpleBounds = [&](const Framebuffer &target, int &minX, int &maxX,
+                                      int &minY, int &maxY) {
+            minX = target.width();
+            maxX = -1;
+            minY = target.height();
+            maxY = -1;
+            for (int y = 0; y < target.height(); ++y)
+            {
+                for (int x = 0; x < target.width(); ++x)
+                {
+                    if (sameColor(target.pixel(x, y), bafflePurple))
+                    {
+                        minX = std::min(minX, x);
+                        maxX = std::max(maxX, x);
+                        minY = std::min(minY, y);
+                        maxY = std::max(maxY, y);
+                    }
+                }
+            }
+        };
+        int baseMinX = 0;
+        int baseMaxX = 0;
+        int baseMinY = 0;
+        int baseMaxY = 0;
+        purpleBounds(framebuffer, baseMinX, baseMaxX, baseMinY, baseMaxY);
+        Framebuffer sidewaysBaffle(960, 540);
+        sidewaysBaffle.clear(kBackground);
+        drawGalleryMinimap(sidewaysBaffle, home, false, 0, Vec2{4.85F, -0.20F}, 0.0F);
+        int sideMinX = 0;
+        int sideMaxX = 0;
+        int sideMinY = 0;
+        int sideMaxY = 0;
+        purpleBounds(sidewaysBaffle, sideMinX, sideMaxX, sideMinY, sideMaxY);
+        check(baseMaxY - baseMinY > baseMaxX - baseMinX &&
+                  sideMaxX - sideMinX > sideMaxY - sideMinY,
+              "rotating the baffle yaw to 0 makes its minimap marker horizontal");
         check(sameColor(framebuffer.pixel(902, 193), Color32{245, 226, 151, 255}),
               "non-active whale stop is drawn as a warm circular marker");
         check(sameColor(framebuffer.pixel(830, 221), Color32{112, 255, 153, 255}) ||

@@ -158,6 +158,51 @@ int main()
         check(differingDepthPixels(baseMap, movedBaffleMap) > 0,
               "moving the baffle changes the key-light depth map");
         baffle->transform = makeGalleryBaffleTransform(baffleHome);
+
+        const Mat4 defaultBaffleTransform = makeGalleryBaffleTransform(baffleHome);
+        const Mat4 explicitBaffleTransform =
+            makeGalleryBaffleTransform(baffleHome, galleryBaffleYawRadians());
+        bool sameDefaultTransform = true;
+        for (int i = 0; i < 16; ++i)
+        {
+            if (std::fabs(defaultBaffleTransform.m[i] - explicitBaffleTransform.m[i]) > 1.0E-5F)
+                sameDefaultTransform = false;
+        }
+        check(sameDefaultTransform,
+              "single-argument baffle transform keeps the historical 90-degree yaw");
+
+        const Vec3 axisAtZero =
+            transformDirection(makeGalleryBaffleTransform(baffleHome, 0.0F), Vec3{1.0F, 0.0F, 0.0F});
+        const Vec3 axisAtHome = transformDirection(defaultBaffleTransform, Vec3{1.0F, 0.0F, 0.0F});
+        check(std::fabs(axisAtZero.x - 1.0F) < 1.0E-5F &&
+                  std::fabs(axisAtZero.z) < 1.0E-5F &&
+                  std::fabs(axisAtHome.x) < 1.0E-5F &&
+                  std::fabs(axisAtHome.z + 1.0F) < 1.0E-5F,
+              "baffle yaw rotates local +X from world +X to world -Z");
+
+        const Vec2 homeLimits = galleryBaffleHorizontalLimits(galleryBaffleYawRadians());
+        const Vec2 flatLimits = galleryBaffleHorizontalLimits(0.0F);
+        check(std::fabs(homeLimits.x - 5.2F) < 1.0E-4F &&
+                  std::fabs(homeLimits.y - 4.72F) < 1.0E-4F &&
+                  std::fabs(flatLimits.x - 4.72F) < 1.0E-4F &&
+                  std::fabs(flatLimits.y - 5.2F) < 1.0E-4F,
+              "horizontal baffle limits stay inside the room and swap between 90 and 0 degrees");
+        check(std::fabs(galleryBaffleMaxElevation() - 3.4F) < 1.0E-4F,
+              "baffle elevation limit keeps its top below the room ceiling");
+
+        baffle->transform = makeGalleryBaffleTransform(
+            baffleHome + Vec3{0.0F, galleryBaffleMaxElevation(), 0.0F},
+            galleryBaffleYawRadians());
+        const LightDepthMap raisedBaffleMap = renderLightDepthMap(scene, lightCamera, 256, 256);
+        check(differingDepthPixels(baseMap, raisedBaffleMap) > 0,
+              "raising the baffle changes the key-light depth map");
+
+        const float diagonalYaw = 0.25F * 3.14159265358979323846F;
+        baffle->transform = makeGalleryBaffleTransform(baffleHome, diagonalYaw);
+        const LightDepthMap rotatedBaffleMap = renderLightDepthMap(scene, lightCamera, 256, 256);
+        check(differingDepthPixels(baseMap, rotatedBaffleMap) > 0,
+              "rotating the baffle around Y changes the key-light depth map");
+        baffle->transform = defaultBaffleTransform;
     }
 
     const int checkWidth = 320;
