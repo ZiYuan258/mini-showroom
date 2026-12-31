@@ -93,6 +93,13 @@ namespace
         return ShadingMode::Phong;
     }
 
+    enum class PendingRefine
+    {
+        None,
+        Preview,
+        Native
+    };
+
     std::size_t countShadowPixels(const LightDepthMap &map) noexcept
     {
         std::size_t count = 0;
@@ -167,7 +174,7 @@ int main()
     bool showLightDepth = false;
     bool rayMode = false;
     bool indirectEnabled = true;
-    bool refinePending = false;
+    PendingRefine pendingRefine = PendingRefine::None;
     bool shadowMapNeedsRefine = false;
     int plinthDensityPreset = galleryDefaultPlinthDensityPreset();
 
@@ -209,19 +216,16 @@ int main()
     int lastWindowWidth = viewport.width();
     int lastWindowHeight = viewport.height();
 
-    const auto renderRealtime = [&](bool interactive) {
-        // 按固定像素预算渲染并保持窗口宽高比：连续移动约 480×270；停稳细化
-        // 最高 960×540。present() 在需要时用双线性过滤放大到窗口物理尺寸；
-        // 光源深度图视图保持原生分辨率。
-        const bool lowResolution = interactive && !showLightDepth;
+    const auto renderRealtime = [&](realtime_quality::FrameStage stage) {
+        // 连续移动约 480×270；停稳后先以 960×540 快速预览，再按窗口原生
+        // 物理像素细化并 1:1 显示。present() 在需要时用双线性过滤放大到
+        // 窗口物理尺寸；光源深度图视图保持原生分辨率。
         int targetWidth = viewport.width();
         int targetHeight = viewport.height();
         if (!showLightDepth)
         {
-            const int pixelBudget = lowResolution ? realtime_quality::kInteractivePixelBudget
-                                                  : realtime_quality::kRealtimePixelBudget;
             const auto resolution =
-                realtime_quality::fitResolutionToBudget(targetWidth, targetHeight, pixelBudget);
+                realtime_quality::renderResolutionFor(targetWidth, targetHeight, stage);
             targetWidth = resolution.width;
             targetHeight = resolution.height;
         }
@@ -243,6 +247,18 @@ int main()
             drawGalleryMinimap(framebuffer, cameraController.pose(), tourMode,
                                tourPlayer.currentStop(),
                                Vec2{bafflePosition.x, bafflePosition.z});
+    };
+
+    const auto renderRealtimeFrame = [&](realtime_quality::FrameStage stage) {
+        renderRealtime(stage);
+        if (framebuffer.width() == viewport.width() && framebuffer.height() == viewport.height())
+            pendingRefine = PendingRefine::None;
+        else if (stage == realtime_quality::FrameStage::Interactive)
+            pendingRefine = PendingRefine::Preview;
+        else
+            pendingRefine = PendingRefine::Native;
+        ++renderedFrames;
+        viewport.setTitle(currentTitle());
     };
 
     const auto renderRaySnapshot = [&]() {
@@ -323,7 +339,7 @@ int main()
                 galleryPlinthSpecForPreset(plinthDensityPreset).radialSegments,
                 galleryPlinthSpecForPreset(plinthDensityPreset).heightSegments);
     std::printf("When adjust target is Key Light or Baffle: W/A/S/D move it, Q/E raise/lower the light, R restores its home position. The shadow map is rebuilt after every move.\n");
-    std::printf("Window: %dx%d physical pixels (DPI aware); display 1:1 at native size, bilinear aspect-fit when scaled. Adaptive render: about 480x270 (same aspect) while moving, native window pixels when still.\n",
+    std::printf("Window: %dx%d physical pixels (DPI aware); display 1:1 at native size, bilinear aspect-fit when scaled. Adaptive render: about 480x270 (same aspect) while moving, 960x540 quick preview when still, then native window pixels for the settled frame.\n",
                 viewport.width(), viewport.height());
     const auto renderFrame = [&](float deltaSeconds, const RoamInput &input) -> bool {
         const bool windowResized = viewport.width() != lastWindowWidth ||
@@ -340,10 +356,8 @@ int main()
             if (rayMode)
             {
                 rayMode = false;
-                refinePending = false;
-                renderRealtime(false);
-                ++renderedFrames;
-                viewport.setTitle(currentTitle());
+                pendingRefine = PendingRefine::None;
+                renderRealtimeFrame(realtime_quality::FrameStage::Preview);
                 std::printf("CPU ray view closed; realtime rendering resumed. frame %zu\n", renderedFrames);
                 return true;
             }
@@ -562,26 +576,26 @@ int main()
 
         if (!changed)
         {
-            if (refinePending)
+            if (pendingRefine == PendingRefine::Preview)
             {
-                refinePending = false;
-                renderRealtime(false);
-                ++renderedFrames;
-                viewport.setTitle(currentTitle());
+                renderRealtimeFrame(realtime_quality::FrameStage::Preview);
+                return true;
+            }
+            if (pendingRefine == PendingRefine::Native)
+            {
+                renderRealtimeFrame(realtime_quality::FrameStage::Native);
                 return true;
             }
             return false;
         }
 
-        renderRealtime(lowResolutionInteractive);
-        refinePending = lowResolutionInteractive;
-        ++renderedFrames;
-        viewport.setTitle(currentTitle());
+        renderRealtimeFrame(lowResolutionInteractive
+                                ? realtime_quality::FrameStage::Interactive
+                                : realtime_quality::FrameStage::Preview);
         return true;
     };
 
-    renderRealtime(false);
-    ++renderedFrames;
+    renderRealtimeFrame(realtime_quality::FrameStage::Native);
     viewport.run(framebuffer, renderFrame);
 
     std::printf("Mini 3D Showroom closed after %zu rendered frames.\n", renderedFrames);

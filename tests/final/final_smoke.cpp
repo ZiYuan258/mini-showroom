@@ -247,21 +247,28 @@ int main()
                 directStats.reflectionRays, indirectStats.reflectionRays,
                 indirectStats.reflectionHits, indirectStats.primaryHits);
 
-    const auto interactiveResolution = realtime_quality::fitResolutionToBudget(
-        1440, 810, realtime_quality::kInteractivePixelBudget);
+    using realtime_quality::FrameStage;
+    const auto interactiveResolution =
+        realtime_quality::renderResolutionFor(1440, 810, FrameStage::Interactive);
     check(interactiveResolution.width == 480 && interactiveResolution.height == 270,
           "1440x810 interactive frames fit the 480x270 pixel budget");
-    const auto settledResolution = realtime_quality::fitResolutionToBudget(
-        1440, 810, realtime_quality::kRealtimePixelBudget);
-    check(settledResolution.width == 960 && settledResolution.height == 540,
-          "1440x810 settled frames cap at 960x540");
-    const auto largeResolution = realtime_quality::fitResolutionToBudget(
-        1920, 1080, realtime_quality::kRealtimePixelBudget);
-    check(largeResolution.width == 960 && largeResolution.height == 540,
-          "1920x1080 settled frames also cap at 960x540");
-    const auto smallResolution = realtime_quality::fitResolutionToBudget(
-        320, 180, realtime_quality::kInteractivePixelBudget);
-    check(smallResolution.width == 320 && smallResolution.height == 180,
+    const auto preview1440 = realtime_quality::renderResolutionFor(1440, 810, FrameStage::Preview);
+    const auto preview1080 = realtime_quality::renderResolutionFor(1920, 1080, FrameStage::Preview);
+    check(preview1440.width == 960 && preview1440.height == 540 &&
+              preview1080.width == 960 && preview1080.height == 540,
+          "settled preview frames fit the 960x540 pixel budget");
+    const auto native1440 = realtime_quality::renderResolutionFor(1440, 810, FrameStage::Native);
+    const auto native1080 = realtime_quality::renderResolutionFor(1920, 1080, FrameStage::Native);
+    check(native1440.width == 1440 && native1440.height == 810 &&
+              native1080.width == 1920 && native1080.height == 1080,
+          "settled refinement uses native window physical pixels");
+    const auto smallInteractive =
+        realtime_quality::renderResolutionFor(320, 180, FrameStage::Interactive);
+    const auto smallPreview = realtime_quality::renderResolutionFor(320, 180, FrameStage::Preview);
+    const auto smallNative = realtime_quality::renderResolutionFor(320, 180, FrameStage::Native);
+    check(smallInteractive.width == 320 && smallInteractive.height == 180 &&
+              smallPreview.width == 320 && smallPreview.height == 180 &&
+              smallNative.width == 320 && smallNative.height == 180,
           "windows below the pixel budget are not upscaled");
     check(realtime_quality::shadowMapSizeFor(true) == 512 &&
               realtime_quality::shadowMapSizeFor(false) == 1024,
@@ -296,7 +303,8 @@ int main()
     measure(640, 360, ShadingMode::Phong, true, "Phong+shadows");
     measure(480, 270, ShadingMode::Phong, true, "Phong+shadows");
     measure(320, 180, ShadingMode::Phong, true, "Phong+shadows");
-    measure(1440, 810, ShadingMode::Phong, true, "Phong+shadows uncapped native");
+    measure(1440, 810, ShadingMode::Phong, true, "Phong+shadows native");
+    measure(1920, 1080, ShadingMode::Phong, true, "Phong+shadows native");
     const auto measureShadow = [&](int size)
     {
         const int frames = 3;

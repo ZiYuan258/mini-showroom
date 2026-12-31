@@ -2,7 +2,7 @@
 
 > 返回 [接口文档索引](README.md) ｜ [项目 README](../../README.md) ｜ 最终接线见 [final-integration-api.md](final-integration-api.md)
 >
-> **已撤销（2026-12-31）**：本页仅保留曾经实现过的 Gamma 方案作为历史与踩坑记录，**不适用于当前代码，不要按本页接口修改项目**。接入 sRGB 后整体画面发白、材质/灯光偏离原有美术调校，经前后截图对比后用户决定撤销。当前代码已删除 `src/core/color/Gamma.h/.cpp` 与 `gamma_tests`，`Texture` 的 Mipmap、双线性/三线性过滤恢复为对原始 `uint8/255` 值直接计算（RGB 与 alpha 相同），`SoftwareRenderer`/光追直接量化写回 8 位颜色，实时与光追均**不做 sRGB 解码或编码**；当前保留的是 DPI 感知显示链、Mipmap/双线性/三线性过滤、动态分辨率、拖动阴影图分级与停稳 960×540 上限等优化。
+> **已撤销（2026-12-31）**：本页仅保留曾经实现过的 Gamma 方案作为历史与踩坑记录，**不适用于当前代码，不要按本页接口修改项目**。接入 sRGB 后整体画面发白、材质/灯光偏离原有美术调校，经前后截图对比后用户决定撤销。当前代码已删除 `src/core/color/Gamma.h/.cpp` 与 `gamma_tests`，`Texture` 的 Mipmap、双线性/三线性过滤恢复为对原始 `uint8/255` 值直接计算（RGB 与 alpha 相同），`SoftwareRenderer`/光追直接量化写回 8 位颜色，实时与光追均**不做 sRGB 解码或编码**；当前保留的是 DPI 感知显示链、Mipmap/双线性/三线性过滤、分阶段动态分辨率（移动 480×270 / 停稳先 960×540 预览再按窗口原生 1:1 细化）、拖动 512 与停稳 1024 阴影图分级等优化。
 >
 > 撤销记录、回退文件、当前 24 套 / 966 项测试与最新基准见 `docs/devlog/2026-12-31-07.md`、[final-integration-api.md](final-integration-api.md) 第 5.1/7 节与《任务书符合性审查》第十六章。本页第 5–6 节的 25 套 / 974 项、13 项 `gamma_tests` 与 ms/帧数据均为当时历史测量。
 
