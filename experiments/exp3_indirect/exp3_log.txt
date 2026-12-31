@@ -1,0 +1,39 @@
+M25 实验3：一次镜面间接光与红色/绿色目标（重写版）
+固定参数: 320x180, camera eye=(0,2.2,4), target=(0,0,1.2), up=Y, fovY=30deg, near=0.1, far=50, aspect=16/9; shadowsEnabled=false, reflectionsEnabled=true
+  mirror_receiver: floor 8m, Kd=(0.180000,0.190000,0.210000), Ks=(0.620000,0.620000,0.620000), shininess=64; ambient=(0.140000,0.150000,0.170000), background=(0.015000,0.020000,0.030000)
+  key light pos=(2.200000,2.000000,0.000000), color=(1.000000,0.960000,0.900000), intensity=0.800000; fill light pos=(-2.200000,2.000000,0.000000), color=(0.750000,0.850000,1.000000), intensity=0.350000; 均 castsShadow=false
+  near_red_material Kd=(0.900000,0.080000,0.080000), Ks=0, shininess=16; far_green_material Kd=(0.080000,0.850000,0.120000), Ks=0, shininess=16; cube half=(0.27,0.27,0.27)
+  中心像素(160,90): 主射线 origin=(0.000000, 2.200000, 4.000000), direction=(0.001489, -0.618991, -0.785397)
+  地面命中: t=3.554173, point=(0.005291, 0.000000, 1.208564), normal=(0.000000, 1.000000, 0.000000)
+  反射射线: origin=(0.005291, 0.000121, 1.208564), direction=(0.001489, 0.618991, -0.785397)
+  near_red center=(0.007821, 1.052405, -0.126611) (t=1.700000 along reflection)
+  far_green center=(0.010352, 2.104690, -1.461786) (t=3.400000 along reflection)
+  near_red_after center=(3.207821, 1.052405, -0.126611) (near_red + (3.2,0,0))
+  三只目标盒全部在直接视野外（AABB 八角 ndc.y>1），因此关闭反射时两帧应完全相同；near_red 与 far_green 均不在中心像素的主射线路径上。
+
+[BEFORE]
+  near_red center=(0.007821, 1.052405, -0.126611), green center=(0.010352, 2.104690, -1.461786)
+  整幅直接光帧统计(renderRayIndirect false,false): primaryRays=57600, primaryHits=57600, reflectionRays=0, reflectionHits=0, reflectionMisses=0, shadowRays=0, shadowBlocked=0
+  整幅一次间接光帧统计(renderRayIndirect false,true): primaryRays=57600, primaryHits=57600, reflectionRays=57600, reflectionHits=1760, reflectionMisses=55840, shadowRays=0, shadowBlocked=0
+  中心主命中: instance=mirror_receiver(mesh0), t=3.554173, surface.normal=(0.000000, 1.000000, 0.000000), diffuse=(0.180000, 0.190000, 0.210000), specular=(0.620000, 0.620000, 0.620000)
+  中心反射命中: near_red, t=1.356225, point=(0.007310, 0.839612, 0.143389), geometricNormal=(0.000000, 0.000000, 1.000000), surface.normal=(0.000000, 0.000000, 1.000000), diffuse=(0.900000, 0.080000, 0.080000), specular=(0.000000, 0.000000, 0.000000)
+  镜面直接光(linear)=(0.144458, 0.154729, 0.175789), center shadeRayDirect=(0.144458, 0.154729, 0.175789), center shadeRayIndirect(reflections=false)=(0.144458, 0.154729, 0.175789)
+  反弹点直接光(linear)=(0.126000, 0.012000, 0.013600) weighted by Ks -> indirect(linear)=(0.078120, 0.007440, 0.008432), 总线性色=(0.222578, 0.162169, 0.184221)
+  中心 shadeRayIndirect 统计: primaryRays=1, primaryHits=1, reflectionRays=1, reflectionHits=1, reflectionMisses=0, shadowRays=0, shadowBlocked=0
+  中心最终像素 RGBA(一次间接光帧)=(57, 41, 47, 255), 中心直接光帧像素=(37, 39, 45, 255)
+
+[AFTER]
+  near_red center=(3.207821, 1.052405, -0.126611), green center=(0.010352, 2.104690, -1.461786)
+  整幅直接光帧统计(renderRayIndirect false,false): primaryRays=57600, primaryHits=57600, reflectionRays=0, reflectionHits=0, reflectionMisses=0, shadowRays=0, shadowBlocked=0
+  整幅一次间接光帧统计(renderRayIndirect false,true): primaryRays=57600, primaryHits=57600, reflectionRays=57600, reflectionHits=997, reflectionMisses=56603, shadowRays=0, shadowBlocked=0
+  中心主命中: instance=mirror_receiver(mesh0), t=3.554173, surface.normal=(0.000000, 1.000000, 0.000000), diffuse=(0.180000, 0.190000, 0.210000), specular=(0.620000, 0.620000, 0.620000)
+  中心反射命中: far_green, t=3.056225, point=(0.009840, 1.891896, -1.191786), geometricNormal=(0.000000, 0.000000, 1.000000), surface.normal=(0.000000, 0.000000, 1.000000), diffuse=(0.080000, 0.850000, 0.120000), specular=(0.000000, 0.000000, 0.000000)
+  镜面直接光(linear)=(0.144458, 0.154729, 0.175789), center shadeRayDirect=(0.144458, 0.154729, 0.175789), center shadeRayIndirect(reflections=false)=(0.144458, 0.154729, 0.175789)
+  反弹点直接光(linear)=(0.051720, 0.559150, 0.081576) weighted by Ks -> indirect(linear)=(0.032067, 0.346673, 0.050577), 总线性色=(0.176525, 0.501402, 0.226366)
+  中心 shadeRayIndirect 统计: primaryRays=1, primaryHits=1, reflectionRays=1, reflectionHits=1, reflectionMisses=0, shadowRays=0, shadowBlocked=0
+  中心最终像素 RGBA(一次间接光帧)=(45, 128, 58, 255), 中心直接光帧像素=(37, 39, 45, 255)
+
+对比: 关闭反射时 BEFORE/AFTER 直接光帧不同像素数=0（全图 57600 像素逐一比较，必须为 0）；开启反射时不同像素数=1760。
+  唯一目标变化: near_red center x 0.007821→3.207821，far_green 不动；中心主命中与镜面直接光不变。BEFORE 中心反射射线在 t=1.356225 命中 near_red 的 +Z 面；AFTER near_red 移出反射路径，反射射线在 t=3.056225 命中 far_green 的 +Z 面（中心参数 t=1.7/3.4 是目标盒中心，最近表面命中 t 更小是因为 0.27 半边长和射线斜向）。
+  BEFORE 中心反射命中红色，AFTER 命中绿色：BEFORE 镜面直接光 (0.144458, 0.154729, 0.175789) + Ks*反弹红 (0.078120, 0.007440, 0.008432) = (0.222578, 0.162169, 0.184221) -> 字节 (57.000000, 41.000000, 47.000000)；AFTER = (0.176525, 0.501402, 0.226366) -> 字节 (45.000000, 128.000000, 58.000000)。
+[PASS] 3: 直接光帧在 BEFORE/AFTER 逐像素相同；开启一次反射后中心像素在红/绿目标间变化，且镜头外的目标不直接出现在主画面。

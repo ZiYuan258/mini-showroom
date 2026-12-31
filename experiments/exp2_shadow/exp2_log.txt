@@ -1,0 +1,30 @@
+M25 实验2：阴影深度比较与边界（重写版）
+固定参数: 960x540, map=1024x1024, fovY=55deg, near=0.1, far=50; floor=textures/floor_marble_tiles.jpg(repeat=3), Kd=(0.920000,0.920000,0.920000), Ks=(0.080000,0.080000,0.080000), shininess=24;
+  主灯 pos=(0.000000, 4.000000, 1.500000), color=(1.000000, 0.960000, 0.900000), intensity=1.200000, castsShadow=1; ambient=(0.180000, 0.190000, 0.200000), background=(0.025000, 0.030000, 0.040000); 灯相机 eye=灯pos,target=P=(0,0,0),up=Y,fovY=65deg,near=0.1,far=30; bias=(constant=0.05,slope=0.10); P=(0.000000, 0.000000, 0.000000), normal=(0,1,0)
+唯一变化量: blocker 平移 z=0.750000,y=2.000000,half=(1,0.35,0.10); BEFORE x=0.000000, AFTER x=2.800000
+说明: BEFORE/AFTER 均重新构建同一固定场景并重画阴影图；P 光源投影落在 map 像素内，不是全图统计。bias 按 0.05+0.10*(1-NdotL) 计算，与 Lightings/Shadow 的库公式一致。
+
+[BEFORE]
+  blocker 平移=(0.000000, 2.000000, 0.750000)
+  相机投影 P: clip=(0.000000, 0.000000, 3.391647, 3.577709) ndc=(0.000000, 0.000000, 0.947994) screen=(480.000000, 270.000000) -> pixel=(480, 270) viewDepth=3.577709
+  纹理采样: uv=(1.500000, 1.500000), sampleBilinear(lod=0) RGBA=(0.650000, 0.583333, 0.501961, 1.000000)
+  光源投影 P: clip=(0.000000, 0.000000, 4.099908, 4.272002) ndc=(0.000000, 0.000000, 0.959716) uv=(0.500000, 0.500000) -> shadowPixel=(512, 512)
+  阴影图对应像素深度: storedDepth=1.854278
+  光到 P 距离: 4.272002, NdotL=0.936329, bias=0.056367, storedDepth+bias=1.910645
+  P 可见性: 0.000000 (distance <= storedDepth+bias -> visible=1)
+  P 最终像素 RGBA=(27, 25, 23, 255) luma(0..1)=0.099140
+  阴影图有限深度像素数=352580, drawScene opaqueFragments=114902
+
+[AFTER]
+  blocker 平移=(2.800000, 2.000000, 0.750000)
+  相机投影 P: clip=(0.000000, 0.000000, 3.391647, 3.577709) ndc=(0.000000, 0.000000, 0.947994) screen=(480.000000, 270.000000) -> pixel=(480, 270) viewDepth=3.577709
+  纹理采样: uv=(1.500000, 1.500000), sampleBilinear(lod=0) RGBA=(0.650000, 0.583333, 0.501961, 1.000000)
+  光源投影 P: clip=(0.000000, 0.000000, 4.099908, 4.272002) ndc=(0.000000, 0.000000, 0.959716) uv=(0.500000, 0.500000) -> shadowPixel=(512, 512)
+  阴影图对应像素深度: storedDepth=4.271007
+  光到 P 距离: 4.272002, NdotL=0.936329, bias=0.056367, storedDepth+bias=4.327374
+  P 可见性: 1.000000 (distance <= storedDepth+bias -> visible=1)
+  P 最终像素 RGBA=(193, 168, 138, 255) luma(0..1)=0.671172
+  阴影图有限深度像素数=307166, drawScene opaqueFragments=114902
+
+对比: P 的相机投影、纹理采样、灯位置、P 与 NdotL、bias 均不变；唯一变化是挡光板平移 x=0→2.8，使 map(512,512) 由近处挡光板表面深度变为地面深度。BEFORE storedDepth+bias=1.910645 < 光距 4.272002 => visibility=0，P 像素较暗；AFTER storedDepth+bias=4.327374 >= 光距 4.272002 => visibility=1，P 像素恢复受光。
+[PASS] 2: P 像素 AFTER 比 BEFORE 明显更亮（luma +0.572032），且可见性 0→1。

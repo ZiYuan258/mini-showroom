@@ -2,7 +2,7 @@
 
 > 返回 [接口文档索引](README.md) ｜ [项目 README](../../README.md)
 >
-> **状态：已实现并验证（2026-12-31）。** 本页记录 M1–M24 接入最终交付窗口后的跨模块约定与接口变化。M4/M10/M15/M16/M19/M21/M23/M24 各页保留阶段实现与历史验证；凡是与最终接口冲突之处，以本页和当前头文件为准。三组对照实验（`experiments/exp1_clip`、`exp2_shadow`、`exp3_indirect`）按用户要求仍为空。
+> **状态：已实现并验证（2026-12-31）。** 本页记录 M1–M24 接入最终交付窗口后的跨模块约定与接口变化。M4/M10/M15/M16/M19/M21/M23/M24 各页保留阶段实现与历史验证；凡是与最终接口冲突之处，以本页和当前头文件为准。三组对照实验（`experiments/exp1_clip`、`exp2_shadow`、`exp3_indirect`）随后由 M25 独立无窗口 CLI 完成，见 [M25-experiments-api.md](M25-experiments-api.md)；实时窗口本身不新增实验按键。
 
 ## 1. 最终运行入口与职责
 
@@ -107,7 +107,8 @@ cmake --build --preset debug
 - 桌面最终回归（停稳原生细化，无 Gamma）：当前环境 `showroom` 窗口 bounds 962×572、客户区 960×540；初始标题为 `Mini 3D Showroom | Phong | shadows ON | Free Roam | adjust: Camera | plinth 64x12`，画面正常且为原深色对比。用 Win32 `ShowWindow(..., SW_MAXIMIZE)` 最大化到 bounds 2560×1392（客户区约 2560×1360）后初始停稳帧清晰；按住 `W` 约 450 ms 抓屏为低分辨率双线性放大，松开约 1.6 s 后抓屏恢复为清晰的窗口原生帧（砖缝、雕塑与展品细节可辨），验证结束后进程已关闭。更早的 150% DPI 双线性显示验收见 `docs/devlog/2026-12-31-04.md`。
 - 历史（Gamma 启用时）的 25 套 979 项与 `docs/devlog/2026-12-31-05.md`、`docs/devlog/2026-12-31-06.md` 中的基准仅作记录；Gamma 撤销见 `docs/devlog/2026-12-31-07.md` 与任务书符合性审查第十六章；停稳原生细化见 `docs/devlog/2026-12-31-08.md` 与第十七章。
 - 挡光板 6DOF 后续（2026-12-31）：`GalleryScene.*`、`Minimap.*`、`main.cpp`、`tests/minimap` 与 `tests/final` 变更；`minimap_tests` 63 项、`final_smoke_tests` 39 项通过，新增断言覆盖默认变换、yaw 旋转方向、随朝向收紧的水平限位、升降上限、几何/阴影图重建、旋转后的标记线段与面板内包围盒。Debug 与 Release 各 24 套均 **973 项 `[PASS]`、0 失败、0 非零退出**；桌面复核确认 `F` 切至 Baffle 后 `E` 升高、`←` 旋转（小地图同步倾斜）、`R` 复位到初始姿态。全量回归、本轮基准、桌面复核与日志见 `docs/devlog/2026-12-31-10.md` 与任务书符合性审查第十九章。
-- 三组对照实验仍为空目录；无鼠标视角控制，全部操作由键盘完成。
+- M25 三组对照实验后续（2026-12-31）：`src/experiment/` 与 `src/m25_main.cpp` 新增独立目标 `m25_experiments`，复用 `clipTriangle`/`projectPolygon`、`renderLightDepthMap`/`shadowVisibilityPrepared`、`renderRayIndirect`；不改变 `showroom`、实时窗口交互或既有 24 套测试计数。Debug 与 Release 各 24 套仍为 **973 项 `[PASS]`、0 失败**；Release 连续运行两次的 7 PNG + 3 日志 SHA-256 完全一致。三组实测：实验 1 `clipped 0→1`、顶点 `3→4`、三角形 `1→2`（固定 5 m 眼距，仅 `nearZ 0.5→4.0`，计划中 0.35 m 相机的偏差已记录）；实验 2 `storedDepth 1.854278→4.271007`、`visibility 0→1`、中心像素 `(27,25,23,255)→(193,168,138,255)`；实验 3 中心反射 `near_red@t=1.356225→far_green@t=3.056225`、中心像素 `(57,41,47,255)→(45,128,58,255)`、关闭反射两帧 `colorDifferent=0`。详见 [2026-12-31-11.md](../devlog/2026-12-31-11.md) 与任务书符合性审查第二十章。
+- 三组对照实验不再是空目录；无鼠标视角控制，全部操作由键盘完成。
 
 ## 8. 自测问题
 
@@ -129,3 +130,6 @@ cmake --build --preset debug
 16. 旧的 `timerTick` 为什么会让 480×270 的 33.4 ms 渲染帧实际呈现周期接近 50 ms？新的 `remainingMs = lround(16 - elapsedMs)` 与 `max(1, remainingMs)` 分别解决什么问题？为什么不能把 `dt` 也固定成 16 ms？
 17. 挡光板绕 Y 旋转后为什么不能继续沿用 `±5.2 m` 的 X 限位？`galleryBaffleHorizontalLimits(yaw)` 怎样由板长、板宽推导限位？为什么 `R` 要同时复位位置和朝向？
 18. 为什么挡光板旋转也属于 `continuousMotion` 且要重建阴影图？小地图的紫色挡板线段怎样从 `baffleCenter` 与 `baffleYawRadians` 得到两个端点？
+19. M25 为什么不直接把三组实验塞进 `showroom` 的按键循环？独立 `m25_experiments` 复用哪些真实接口，为什么它不计入 24 套 973 项单元测试？
+20. 实验 1 原计划的 0.35 m 相机会让近裁剪面的哪条边之外还多切到哪些视锥平面？最终如何用固定 5 m 眼距、仅改变 `nearZ` 保持单变量？
+21. 实验 2 的 `visibility` 与 P 像素亮度、实验 3 的 `reflectionHits` 与中心三通道颜色各自是什么关系？为什么 M25 的记录必须先写预测再运行，并在计划偏差时保留解释？
