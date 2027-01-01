@@ -1,6 +1,39 @@
 // 负责人：徐晟轩
 // 分工：纹理、阴影与光照（交互式光照）——纹理数据与包围盒、UV 包裹、双线性/三线性与 Mipmap 采样，以及场景纹理资源的加载与查询。
 
+// ==================== 模块说明 ====================
+// 【模块定位】
+// 核心层纹理与采样：在 Image 之上提供 RGBA 浮点纹素、最近邻/双线性/三线性
+// Mipmap 采样与基于屏幕空间 UV 导数的自动 LOD 采样，供实时光照与 CPU 光追共用。
+//
+// 【输入】
+// - 构造时的 Image（可为空）；采样时的 u/v（OBJ/OpenGL 约定：v=0 在图像底部）、
+//   已算好的 lod，或水平/垂直相邻片元的 UV 导数 dudx,dvdx,dudy,dvdy。
+//
+// 【输出】
+// - Texel{r,g,b,a}：各分量 0..1 的原始贴图值（未做 gamma 转换，光照阶段再处理）。
+// - 各种采样函数的 Texel 结果；valid()/width()/height()/image()/mipLevelCount()
+//   的纹理属性查询。
+//
+// 【核心内容】
+// 1. 构造时保存 Image 并生成完整 Mipmap 链：第 0 层复用 m_image，m_mips 保存
+//    第 1..N-1 层（逐层减半）；空纹理 mipLevelCount()=0。
+// 2. sample(u,v)：最近邻采样（保留 M12 的基础行为），坐标超出 [0,1] 按 repeat 环绕。
+// 3. sampleBilinear(u,v,lod)：双线性过滤 + 三线性 Mipmap 混合；lod=0 取原始层，
+//    层间连续过渡，超出 [0,1] 仍按 repeat 环绕。
+// 4. sampleFiltered(...)：根据水平/垂直屏幕空间 UV 导数估计纹理足迹、自动选择
+//    Mipmap LOD，再交给三线性过滤，用于减少远处纹理闪烁。
+// 5. 所有采样均保留原始数值范围，不改变 alpha。
+//
+// 【上下游】
+// 依赖 core/image/Image；被 render/SoftwareRenderer 的 SceneTextures、raytrace/RayLighting
+// 的 RayTextures 以及实验 1 的地板纹理对照使用。
+//
+// 【注意】
+// - 空纹理采样返回默认 Texel（零或默认值），调用方可用 valid() 或上层槽位判断。
+// - v=0 对应图像底部，而 Image 第 0 行在顶部；二者方向约定不同，由采样实现负责换算。
+// ====================================================
+
 #pragma once
 
 #include "core/image/Image.h"

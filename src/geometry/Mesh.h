@@ -1,6 +1,44 @@
 // 负责人：金思睿
 // 分工：场景几何与资源——OBJ/MTL 读取、顶点/面/材质结构、网格生成辅助与包围盒/几何统计。
 
+// ==================== 模块说明 ====================
+// 【模块定位】
+// 几何层“三角网格与 OBJ/MTL 资源加载”模块：定义顶点/面/材质/网格数据结构，
+// 并负责解析 OBJ 几何、法线、纹理坐标与 MTL 材质（含贴图相对路径解析）。
+//
+// 【输入】
+// - Mesh::load(objPath)：OBJ 文件路径（配合其引用的 MTL 与贴图路径）。
+// - 程序中由建模器/测试直接构造的 Vertex、Face、Material、Mesh。
+//
+// 【输出】
+// - Vertex：位置 position、可选法向 normal、可选纹理坐标 texCoord；
+//   hasNormal/hasTexCoord 用于区分“文件未提供”与“值恰好为 0”。
+// - Face：三个角点 + materialIndex（materials 下标，-1 表示无材质）；
+//   加载后的网格统一为三角形面。
+// - Material：name、MTL map_Kd 的原始相对路径 diffuseMap 与
+//   相对 MTL 目录解析后的 diffuseMapPath、Kd diffuse、Ks specular、
+//   Ns shininess（默认 32）、d opacity（默认 1，越小越透明）、hasDiffuseMap。
+// - Mesh{faces, materials}；empty() 判断 faces 是否为空。
+// - load 失败时返回空 Mesh（empty()=true），并把原因写入 error（可为 nullptr）。
+//
+// 【核心内容】
+// 1. OBJ 解析分类收集 v / vt / vn 三张独立表；面的每个角按索引分别查找位置、
+//    UV 与法线并组装为 Vertex，支持常见 f 写法（v、v/vt、v/vt/vn、v//vn）与
+//    多边形面扇形三角化。
+// 2. 识别 usemtl / mtllib：面按当前材质映射到 Mesh::materials 下标；
+//    MTL 中 Kd、Ks、Ns、d、map_Kd 被读取，贴图路径相对 MTL 文件所在目录
+//    解析到 diffuseMapPath。
+// 3. 缺省法线/UV 保留 hasNormal/hasTexCoord=false；缺省材质参数使用默认值。
+//
+// 【上下游】
+// 依赖 core/math/Vec；被 geometry/Room、EllipsePlinth、StageProps、ExhibitLayout、
+// scene/Scene、app/GalleryScene 与各测试使用。
+//
+// 【注意】
+// - 解析失败以空 Mesh + error 文本表达，不抛异常；调用方不要只看 materials。
+// - 加载后不保留原始多边形/索引结构，只保留三角面与材质表。
+// ====================================================
+
 #pragma once
 
 #include "core/math/Vec.h"

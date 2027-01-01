@@ -1,6 +1,52 @@
 // 负责人：金思睿
 // 分工：场景几何与资源（含场景/相机与主循环集成）——Camera/Light/MeshInstance/Scene 数据模型、视图与投影矩阵、场景对象添加和按名查询。
 
+// ==================== 模块说明 ====================
+// 【模块定位】
+// 场景层“场景数据模型”：定义 Camera、Light、MeshInstance、Scene 等纯数据结构，
+// 以及相机视图/投影矩阵查询、场景对象添加与按名查找；从 M7 起 Scene 作为
+// 实时渲染、光追与实验的统一输入。
+//
+// 【输入】
+// - Camera：eye（位置）、target（注视点）、up（头顶方向），以及
+//   fovYRadians（垂直视场角，默认 45°=0.7853981634 rad）、aspect（默认 16/9）、
+//   nearZ=0.1、farZ=100；窗口尺寸变化时调用 setAspectFromSize。
+// - Light：position（世界坐标，默认 (0,4.8,0)）、color（线性 RGB，不做 gamma）、
+//   intensity、castsShadow（是否参与阴影图）。
+// - MeshInstance：name、meshIndex、transform（模型矩阵，默认单位阵）、visible。
+// - Mesh（几何/材质）、addMesh/addInstance、查找名称。
+//
+// 【输出】
+// - Camera::viewMatrix()/projectionMatrix()：由上述相机参数计算的视图/投影矩阵。
+// - Scene 聚合：camera、lights、meshes、instances、ambient（默认 0.05,0.05,0.05）、
+//   background（默认 0.02,0.02,0.03）。
+// - addMesh(Mesh)/addInstance(MeshInstance)：返回新下标；下标在本次 add 之后
+//   保持不变（后续 push_back 不会改变已有下标）。
+// - mesh(index)/instance(index)：按下标访问，越界返回 nullptr（const 与非 const
+//   重载）；返回的指针在 vector 扩容后可能失效，不要长期保存。
+// - findInstance(name)：按名称查找实例下标，找不到返回 -1。
+// - totalTriangles()：只统计 visible==true 实例的三角形数；网格下标无效的
+//   实例跳过；以 faces 数为计数单位。
+// - clear()：清空网格/实例/灯光，并把相机等恢复默认值。
+//
+// 【核心约定】
+// 1. MeshInstance 用 meshIndex 而非 Mesh*：meshes 是 vector，push_back 可能让
+//    旧指针失效，而下标稳定。
+// 2. 本层只存数据与矩阵查询，不负责光照计算（M6 阶段约定）；渲染使用方在
+//    M13 后读取 ambient/lights/materials 自行决策。
+// 3. Camera::setAspectFromSize 宽或高 ≤ 0 时保持原值。
+//
+// 【上下游】
+// 依赖 core/math/Mat4、Vec 与 geometry/Mesh；
+// 被 app/GalleryScene 填充、被 render/SoftwareRenderer、render/Transform、
+// raytrace、experiment 与各测试读取。
+//
+// 【注意】
+// - 修改相机投影参数（fov/aspect/near/far）用 Camera 字段/方法；CameraController
+//   只改 eye/target/up。
+// - 屏幕坐标/物理像素尺寸改变后记得 setAspectFromSize，以保持投影正确。
+// ====================================================
+
 #pragma once
 
 #include "core/math/Mat4.h"

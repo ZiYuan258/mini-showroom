@@ -1,6 +1,51 @@
 // 负责人：杨浙轩
 // 分工：同相机位置 CPU 光追——光追纹理加载、命中表面属性恢复、直接 Blinn–Phong 光照、硬阴影射线、透明 alpha 处理与离线直接光出图。
 
+// ==================== 模块说明 ====================
+// 【模块定位】
+// 光追层“直接光照”模块：加载光追贴图、由命中恢复表面属性、计算与 M13
+// 一致的直接 Blinn–Phong 光照与硬阴影，支持沿单条射线的透明 alpha 合成，
+// 并生成离线直接光颜色图。
+//
+// 【输入】
+// - Scene（灯光、材质、实例）、RayScene（几何加速）、RayTextures（逐网格逐材质
+//   槽的漫反射贴图，含 RGBA 半透明贴图，空纹理表示无贴图）。
+// - 主射线 Ray、最近命中 RayHit、开关 shadowsEnabled、可选统计输出指针。
+//
+// 【输出】
+// - RayShadowStats{shadowRays, shadowBlocked}：阴影射线数与挡住数。
+// - RaySurface：valid、worldPosition、normal、viewDirection、diffuse、specular、
+//   shininess、opacity、alpha（有效不透明度 = opacity × 贴图 alpha，
+//   仅 opacity<1 时乘贴图 alpha）、u、v。
+// - RayTextures::load/clear/find/textureCount；translucentMaterials 统计参与
+//   光追的 opacity<1 材质槽位数；translucentSkipped 仅为兼容旧输出保留，恒为 0。
+// - sampleRaySurface：恢复世界空间法线、UV、贴图后的漫反射与高光参数。
+// - shadeRayDirect：对一次命中调用与 M13 shadePoint 相同的环境光 + Blinn–Phong
+//   公式；对每盏 castsShadow 的灯发一条硬阴影射线，命中只屏蔽该灯的漫反射
+//   与高光；返回颜色并累加阴影统计。不做 gamma 转换。
+// - renderRayDirect：逐像素生成颜色图，只写颜色不写深度；空帧缓冲返回 false
+//   且不写任何像素；成功返回 true 并可输出 RayRenderStats。
+// - traceRayDirectPath：不发射反射射线，沿一条射线对半透明面从近到远做
+//   alpha 合成：累计 alpha × 局部直接光，剩余透过率 (1-alpha) 继续追踪；
+//   不透明面或背景补上剩余透过率；anyHit 表示是否命中过至少一个表面。
+//   shadowsEnabled=true 时阴影射线遍历真实几何，并按挡光面的 alpha 衰减透射率。
+//
+// 【核心流程】
+// 1. RayTextures 按 Scene::meshes 的材质槽位加载 diffuseMapPath，跳过无贴图槽位。
+// 2. 渲染每像素：makeCameraRay → RayScene::intersect → shadeRayDirect 或
+//    traceRayDirectPath → 写入 Framebuffer 颜色。
+// 3. 阴影射线从命中点沿法线偏移 bias 后指向灯位置，使用 RayScene::occluded /
+//    半透明遍历判断灯可见性。
+//
+// 【上下游】
+// 依赖 core/framebuffer、core/image/Texture、Intersect、RayScene、scene/Scene；
+// 被 RayIndirect（在其基础上加一次反射）、实验三及离线预览使用。
+//
+// 【注意】
+// - 只做直接光与二值硬阴影（带 alpha 透明衰减），不做 PCF、多次反弹或漫反射 GI。
+// - 贴图采样保留原始值（不在此做 gamma）；输出颜色按通道截断到 [0,1]。
+// ====================================================
+
 #pragma once
 
 #include "core/framebuffer/Framebuffer.h"

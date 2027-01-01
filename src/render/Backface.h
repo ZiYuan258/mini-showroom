@@ -1,6 +1,50 @@
 // 负责人：许家乐
 // 分工：三维几何管线与光栅化——屏幕三角形有向面积、绕序与正背面判定及背面剔除。
 
+// ==================== 模块说明 ====================
+// 【模块定位】
+// 渲染管线“背面剔除”阶段：根据屏幕空间三角形绕序（有向面积）判定正面/背面/
+// 退化，并按剔除模式过滤屏幕三角形；位于裁剪/投影之后、光栅化之前。
+//
+// 【输入】
+// - 屏幕三角形顶点（坐标 x 向右、y 向下）或已投影的 ScreenTriangle 列表。
+// - CullMode：Back（默认，剔除背面）、Front（调试，剔除正面）、
+//   None（关闭绕序剔除）。
+// - cullDegenerate（默认 true）：是否丢弃零面积/面积非有限的退化三角形。
+//
+// 【输出】
+// - signedArea2d(a,b,c)：返回有向面积的两倍，单位像素²。
+// - classifyTriangle：FaceSide::Front（signedArea2d < 0）/ Back（> 0）/
+//   Degenerate（==0 或面积非有限）。
+// - isCulled(side,mode,cullDegenerate)：是否需要剔除该三角形。
+// - cullTriangles：过滤后的 ScreenTriangle 列表，不修改输入、保留输入顺序
+//   与顶点属性；带 stats 的重载额外输出 TriangleStats。
+// - TriangleStats：input/kept/front/back/degenerate/invalid 计数；
+//   invalid 统计 status != Projected 或任一 screen.x/screen.y 非有限的输入。
+//
+// 【绕序约定】
+// y 向下的屏幕坐标系里，视觉上逆时针（有向面积 < 0）视为正面 Front；
+// 视觉上顺时针（面积 > 0）视为背面 Back。M9 起沿用此约定，与 Clip 投影出的
+// 屏幕坐标以及三角形朝外的逆时针绕序一致。
+//
+// 【核心内容】
+// 1. 先分类每个输入三角形；invalid 输入被剔除并计入 invalid（不计入 front/back/
+//    degenerate 统计）。
+// 2. 有效输入按 mode 决定是否剔除：Back 剔除 Back，Front 剔除 Front，
+//    None 保留 Front 与 Back。
+// 3. Degenerate 在 cullDegenerate=true 时总是丢弃；cullDegenerate=false 时
+//    仅按模式判断（None 下保留，隐式不丢弃零面积）。
+// 4. 输入 NaN/Inf 不参与比较：面积非有限归为 Degenerate。
+//
+// 【上下游】
+// 依赖 render/PipelineTypes；被 SoftwareRenderer::drawScene（每个三角形变换、
+// 裁剪、投影后调用）及 tests/winding 使用。
+//
+// 【注意】
+// - 只处理绕序剔除，不做视锥裁剪或深度测试；
+// - 输入顶点 status 非 Projected 或屏幕坐标非有限即无效，避免把无效坐标送入光栅化。
+// ====================================================
+
 #pragma once
 
 #include "render/PipelineTypes.h"

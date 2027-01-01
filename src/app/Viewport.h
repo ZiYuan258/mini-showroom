@@ -1,6 +1,43 @@
 // 负责人：金思睿、祝俊浩
 // 分工：金思睿负责 freeglut 窗口、CPU 帧缓冲上屏与主循环集成；祝俊浩负责键鼠/特殊键输入映射、交互回调与漫游控制联动。
 
+// ==================== 模块说明 ====================
+// 【模块定位】
+// 应用层窗口显示与输入层：把 CPU 渲染好的 Framebuffer 颜色显示到 freeglut/OpenGL 窗口，
+// 并负责开窗、收键盘事件、定时轮询按键与驱动主循环回调。
+// 这一层不做任何三维计算；变换、投影、光栅化、深度、光照都在 showroom_core 中。
+//
+// 【输入】
+// - 窗口宽高与标题；Framebuffer（CPU 颜色/深度数据）。
+// - 键盘消息：普通键、特殊键（方向键）的按下/抬起，窗口关闭与 reshape 事件。
+// - 可选的 FrameCallback(deltaSeconds, RoamInput)：主程序每帧消费输入并返回是否需要重绘。
+//
+// 【输出】
+// - 屏幕上的 RGBA 图像（只搬运颜色，不读深度）。
+// - 通过 run() 维持事件循环，直到 Esc 或窗口关闭；run() 期间持续更新 RoamInput。
+// - 标题更新（setTitle）用于显示当前着色模式、阴影/深度图/光追等状态。
+//
+// 【显示流程】
+// 1. present() 将 Framebuffer 颜色行序（第 0 行在屏幕顶部）上下翻转为 OpenGL 的
+//    第 0 行在底部的 RGBA 字节数组。
+// 2. 尺寸与窗口一致时 1:1 像素拷贝；尺寸不同（动态分辨率、光追放大等）时
+//    用 OpenGL 纹理双线性等比适配，保持宽高比、不拉伸、不裁剪内容。
+// 3. run() 注册 display 回调并进入 freeglut 主循环；带回调的重载约每 1/60 s
+//    轮询一次按键状态；只有 onFrame 返回 true 才提交重绘。
+// 4. 回调参数 deltaSeconds 为本次轮询的时间差并夹到 [0, 0.25]，input 为当前按住的
+//    漫游键与脉冲（脉冲由主程序消费后清零）。
+//
+// 【上下游与边界】
+// 依赖 core/framebuffer/Framebuffer 与 scene/CameraController 的 RoamInput；
+// 被 main.cpp 创建并驱动。Viewport 不解释按键语义，只记录按下状态与脉冲，
+// 映射规则由 CameraController、TourPlayer 和主程序决定。
+//
+// 【注意】
+// - m_shouldClose 在 Esc 或关闭窗口后置 true，run() 退出。
+// - 输出缓冲区 m_rgbaBottomUp 与显示纹理由 ensureDisplayBuffer 维护，
+//   尺寸变化时自动重建；所有静态回调通过单实例状态转发。
+// ====================================================
+
 #pragma once
 
 #include "core/framebuffer/Framebuffer.h"
